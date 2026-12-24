@@ -16,7 +16,6 @@ import {
   LogIn,
   Plus,
   RefreshCw,
-  Clock,
   Youtube,
   Sparkles,
   Heart,
@@ -32,6 +31,7 @@ import {
   signOutUser,
 } from './lib/firebase';
 import { TRANSLATIONS, getSectionLabel, getSubSectionLabel } from './lib/i18n';
+import { SCHOLARS } from './data/globalChannels';
 import { Header } from './components/Header';
 import { HeroShowcase } from './components/HeroShowcase';
 import { SectionFilterBar } from './components/SectionFilterBar';
@@ -60,9 +60,6 @@ export function App() {
   const [hasMoreDiscover, setHasMoreDiscover] = useState(true);
   const [loadingDiscover, setLoadingDiscover] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [secondsUntilRefresh, setSecondsUntilRefresh] = useState(AUTO_REFRESH_SECONDS);
-  const [lastUpdatedLabel, setLastUpdatedLabel] = useState('');
 
   // Community Likes & Top-Liked Ranking
   const [likesMap, setLikesMap] = useState({});
@@ -166,8 +163,7 @@ export function App() {
       if (!append) {
         discoverAbortRef.current?.abort();
         discoverAbortRef.current = new AbortController();
-        if (force) setIsRefreshing(true);
-        else setLoadingDiscover(true);
+        setLoadingDiscover(true);
         // Immediately clear stale cross-filter results when switching filter/search
         setDiscoverItems([]);
       } else {
@@ -209,23 +205,12 @@ export function App() {
 
         setDiscoverPage(pageNum);
         setHasMoreDiscover(Boolean(data.hasMore));
-        if (data.lastUpdatedAt) {
-          const dt = new Date(data.lastUpdatedAt);
-          setLastUpdatedLabel(
-            dt.toLocaleTimeString(lang === 'ar' ? 'ar-EG' : 'en-US', {
-              hour: '2-digit',
-              minute: '2-digit',
-            })
-          );
-        }
-        if (force) setSecondsUntilRefresh(AUTO_REFRESH_SECONDS);
       } catch (err) {
         if (err?.name !== 'AbortError') {
           console.error('Discover fetch error:', err);
         }
       } finally {
         setLoadingMore(false);
-        setIsRefreshing(false);
         setLoadingDiscover(false);
       }
     },
@@ -236,7 +221,6 @@ export function App() {
       musicFreeOnly,
       debouncedSearch,
       kidsLockEnabled,
-      lang,
     ]
   );
 
@@ -265,15 +249,6 @@ export function App() {
         if (res.ok) {
           const data = await res.json();
           setSubscribedVideos(Array.isArray(data.items) ? data.items : []);
-          if (data.lastUpdatedAt) {
-            const dt = new Date(data.lastUpdatedAt);
-            setLastUpdatedLabel(
-              dt.toLocaleTimeString(lang === 'ar' ? 'ar-EG' : 'en-US', {
-                hour: '2-digit',
-                minute: '2-digit',
-              })
-            );
-          }
         }
       } catch (err) {
         console.error('Subscribed channels feed error:', err);
@@ -281,7 +256,7 @@ export function App() {
         setLoadingChannelFeed(false);
       }
     },
-    [kidsLockEnabled, musicFreeOnly, lang]
+    [kidsLockEnabled, musicFreeOnly]
   );
 
   useEffect(() => {
@@ -292,7 +267,7 @@ export function App() {
     }
   }, [user, userChannels, fetchSubscribedChannelsFeed]);
 
-  // Automatic 5-minute refresh timer (paused while tab is hidden)
+  // Silent background 5-minute refresh (paused while tab is hidden)
   useEffect(() => {
     const runAutoRefresh = () => {
       lastRefreshTsRef.current = Date.now();
@@ -301,30 +276,23 @@ export function App() {
       if (auth.currentUser) fetchSubscribedChannelsFeed(false);
     };
 
-    const countdown = setInterval(() => {
+    const intervalId = setInterval(() => {
       if (document.visibilityState === 'hidden') return;
-      setSecondsUntilRefresh((prev) => {
-        if (prev <= 1) {
-          runAutoRefresh();
-          return AUTO_REFRESH_SECONDS;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+      runAutoRefresh();
+    }, AUTO_REFRESH_SECONDS * 1000);
 
     const handleVisibilityChange = () => {
       if (
         document.visibilityState === 'visible' &&
         Date.now() - lastRefreshTsRef.current >= AUTO_REFRESH_SECONDS * 1000
       ) {
-        setSecondsUntilRefresh(AUTO_REFRESH_SECONDS);
         runAutoRefresh();
       }
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {
-      clearInterval(countdown);
+      clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [fetchDiscoverPage, fetchSubscribedChannelsFeed, fetchCommunityStats]);
@@ -502,14 +470,6 @@ export function App() {
     }
   };
 
-  const handleManualRefresh = () => {
-    lastRefreshTsRef.current = Date.now();
-    setSecondsUntilRefresh(AUTO_REFRESH_SECONDS);
-    fetchDiscoverPage(1, false, true);
-    fetchCommunityStats();
-    if (auth.currentUser) fetchSubscribedChannelsFeed(true);
-  };
-
   const handleToggleMusicFree = () => {
     const next = !musicFreeOnly;
     setMusicFreeOnly(next);
@@ -545,7 +505,20 @@ export function App() {
   const handleSelectSection = (sec) => {
     if (kidsLockEnabled && sec !== 'kids' && sec !== 'library' && sec !== 'channels') return;
     setActiveSection(sec);
-    setActiveSubSection('all');
+    setActiveSubSection(sec === 'scholars' ? SCHOLARS[0].id : 'all');
+  };
+
+  const handleSelectScholar = (scholarId, shouldScroll = false) => {
+    if (kidsLockEnabled) return;
+    setActiveSection('scholars');
+    setActiveSubSection(scholarId || SCHOLARS[0].id);
+    if (shouldScroll) {
+      requestAnimationFrame(() => {
+        document
+          .getElementById('content-filter-bar')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
   };
 
   const handleToggleLang = () => {
@@ -998,10 +971,6 @@ export function App() {
     return [...sameSub, ...sameSec].slice(0, 10);
   }, [allItems, subscribedVideos, activeSection, playingItem]);
 
-  const countdownFormatted = `${Math.floor(secondsUntilRefresh / 60)}:${String(
-    secondsUntilRefresh % 60
-  ).padStart(2, '0')}`;
-
   const showCuratedHomeRows =
     activeSection === 'home' &&
     activeSubSection === 'all' &&
@@ -1083,7 +1052,9 @@ export function App() {
         lang={lang}
         onToggleLang={handleToggleLang}
         activeSection={activeSection}
+        activeSubSection={activeSubSection}
         onSelectSection={handleSelectSection}
+        onSelectScholar={handleSelectScholar}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         kidsLockEnabled={kidsLockEnabled}
@@ -1129,41 +1100,6 @@ export function App() {
             </a>
           </div>
         )}
-
-        {/* Live 5-minute auto-update bar */}
-        <div className="live-sync-bar">
-          <div className="live-sync-meta">
-            <span className="sync-timer-pill">
-              <Clock size={14} />
-              <span>
-                {t.autoSyncLabel} • {t.nextRefreshIn} {countdownFormatted}
-              </span>
-            </span>
-            {lastUpdatedLabel && (
-              <span>
-                {lang === 'ar' ? `آخر تحديث: ${lastUpdatedLabel}` : `Updated: ${lastUpdatedLabel}`}
-              </span>
-            )}
-            <span>
-              • {allItems.length + subscribedVideos.length}+{' '}
-              {lang === 'ar' ? 'فيديو جاهز الآن' : 'videos ready'}
-            </span>
-          </div>
-          <button
-            type="button"
-            id="btn-refresh-live-feed"
-            className="btn btn-secondary"
-            style={{ height: 34, padding: '0 12px', fontSize: '0.8rem' }}
-            disabled={isRefreshing || loadingChannelFeed}
-            onClick={handleManualRefresh}
-          >
-            <RefreshCw
-              size={14}
-              className={isRefreshing || loadingChannelFeed ? 'spin-icon' : ''}
-            />
-            <span>{isRefreshing ? t.refreshing : t.refreshNow}</span>
-          </button>
-        </div>
 
         {!user && (
           <div className="auth-banner">
@@ -1332,10 +1268,12 @@ export function App() {
           <>
             <SectionFilterBar
               t={t}
+              lang={lang}
               activeSection={activeSection}
               onSelectSection={handleSelectSection}
               activeSubSection={activeSubSection}
               onSelectSubSection={setActiveSubSection}
+              onSelectScholar={handleSelectScholar}
               langFilter={langFilter}
               onLangFilterChange={setLangFilter}
               musicFreeOnly={musicFreeOnly}

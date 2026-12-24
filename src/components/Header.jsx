@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Search,
   Plus,
@@ -16,14 +16,20 @@ import {
   Tv,
   VolumeX,
   Info,
+  BookOpen,
+  ChevronDown,
+  Check,
 } from 'lucide-react';
+import { SCHOLARS } from '../data/globalChannels';
 
 export function Header({
   t,
   lang,
   onToggleLang,
   activeSection,
+  activeSubSection,
   onSelectSection,
+  onSelectScholar,
   searchQuery,
   onSearchChange,
   kidsLockEnabled,
@@ -38,6 +44,27 @@ export function Header({
   onSignIn,
   onSignOut,
 }) {
+  const [scholarsOpen, setScholarsOpen] = useState(false);
+  const scholarsMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!scholarsOpen) return;
+    const handlePointerDown = (e) => {
+      if (scholarsMenuRef.current && !scholarsMenuRef.current.contains(e.target)) {
+        setScholarsOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setScholarsOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [scholarsOpen]);
+
   const navItems = [
     { id: 'home', label: t.navHome, icon: Home, disabled: kidsLockEnabled },
     { id: 'kids', label: t.navKids, icon: Baby, disabled: false },
@@ -68,17 +95,76 @@ export function Header({
             if (item.disabled) return null;
             const Icon = item.icon;
             return (
-              <button
-                key={item.id}
-                type="button"
-                id={`nav-${item.id}`}
-                className={`nav-item ${activeSection === item.id ? 'active' : ''}`}
-                onClick={() => onSelectSection(item.id)}
-              >
-                <Icon size={16} />
-                <span>{item.label}</span>
-                {item.badge > 0 && <span className="nav-count-badge">{item.badge}</span>}
-              </button>
+              <React.Fragment key={item.id}>
+                <button
+                  type="button"
+                  id={`nav-${item.id}`}
+                  className={`nav-item ${activeSection === item.id ? 'active' : ''}`}
+                  onClick={() => onSelectSection(item.id)}
+                >
+                  <Icon size={16} />
+                  <span>{item.label}</span>
+                  {item.badge > 0 && <span className="nav-count-badge">{item.badge}</span>}
+                </button>
+
+                {item.id === 'family' && !kidsLockEnabled && (
+                  <div className="nav-dropdown-wrap" ref={scholarsMenuRef}>
+                    <button
+                      type="button"
+                      id="nav-scholars"
+                      className={`nav-item ${activeSection === 'scholars' ? 'active' : ''}`}
+                      aria-haspopup="menu"
+                      aria-expanded={scholarsOpen}
+                      onClick={() => setScholarsOpen((prev) => !prev)}
+                    >
+                      <BookOpen size={16} />
+                      <span>{t.navScholars}</span>
+                      <ChevronDown
+                        size={14}
+                        className={`submenu-chevron ${scholarsOpen ? 'open' : ''}`}
+                      />
+                    </button>
+
+                    {scholarsOpen && (
+                      <div
+                        className="scholars-submenu header-submenu"
+                        role="menu"
+                        aria-label={t.sectionScholars}
+                      >
+                        <div className="scholars-submenu-header">
+                          <span>{t.sectionScholars}</span>
+                          <span className="scholars-submenu-hint">{t.chooseScholar}</span>
+                        </div>
+                        <div className="scholars-submenu-list">
+                          {SCHOLARS.map((sch) => {
+                            const isSelected =
+                              activeSection === 'scholars' && activeSubSection === sch.id;
+                            return (
+                              <button
+                                key={sch.id}
+                                type="button"
+                                role="menuitem"
+                                id={`nav-scholar-${sch.id}`}
+                                className={`scholars-submenu-item ${isSelected ? 'active' : ''}`}
+                                onClick={() => {
+                                  onSelectScholar(sch.id, true);
+                                  setScholarsOpen(false);
+                                }}
+                              >
+                                <span className="scholar-item-dot" />
+                                <span className="scholar-item-name">
+                                  {lang === 'ar' ? sch.ar : sch.en}
+                                </span>
+                                {isSelected && <Check size={14} className="scholar-item-check" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </React.Fragment>
             );
           })}
         </nav>

@@ -1,13 +1,15 @@
-import React from 'react';
-import { VolumeX, Heart } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { VolumeX, Heart, BookOpen, ChevronDown, Check } from 'lucide-react';
 import { SCHOLARS } from '../data/globalChannels';
 
 export function SectionFilterBar({
   t,
+  lang,
   activeSection,
   onSelectSection,
   activeSubSection,
   onSelectSubSection,
+  onSelectScholar,
   langFilter,
   onLangFilterChange,
   musicFreeOnly,
@@ -16,6 +18,27 @@ export function SectionFilterBar({
   onSortChange,
   kidsLockEnabled,
 }) {
+  const [scholarsOpen, setScholarsOpen] = useState(false);
+  const scholarDropdownRef = useRef(null);
+
+  useEffect(() => {
+    if (!scholarsOpen) return;
+    const handlePointerDown = (e) => {
+      if (scholarDropdownRef.current && !scholarDropdownRef.current.contains(e.target)) {
+        setScholarsOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setScholarsOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [scholarsOpen]);
+
   const mainTabs = kidsLockEnabled
     ? [{ id: 'kids', label: t.sectionKids }]
     : [
@@ -23,8 +46,9 @@ export function SectionFilterBar({
         { id: 'kids', label: t.sectionKids },
         { id: 'adults', label: t.sectionAdults },
         { id: 'family', label: t.sectionFamily },
-        { id: 'scholars', label: t.sectionScholars },
       ];
+
+  const activeScholar = SCHOLARS.find((x) => x.id === activeSubSection) || null;
 
   let subTabs = [];
   if (activeSection === 'kids') {
@@ -40,11 +64,7 @@ export function SectionFilterBar({
       { id: 'women', label: t.subWomen },
     ];
   } else if (activeSection === 'scholars') {
-    const isAr = /[\u0600-\u06FF]/.test(t.sectionScholars);
-    subTabs = [
-      { id: 'all', label: t.subAll },
-      ...SCHOLARS.map((x) => ({ id: x.id, label: isAr ? x.ar : x.en })),
-    ];
+    subTabs = [];
   } else if (activeSection === 'family') {
     subTabs = [
       { id: 'all', label: t.subFamilyAll },
@@ -64,7 +84,7 @@ export function SectionFilterBar({
   }
 
   return (
-    <div className="filter-bar" role="region" aria-label="Content Filters">
+    <div id="content-filter-bar" className="filter-bar" role="region" aria-label="Content Filters">
       <div className="filter-row">
         <div className="pill-group">
           {mainTabs.map((tab) => (
@@ -78,6 +98,70 @@ export function SectionFilterBar({
               {tab.label}
             </button>
           ))}
+
+          {!kidsLockEnabled && (
+            <div className="filter-dropdown-wrap" ref={scholarDropdownRef}>
+              <button
+                type="button"
+                id="filter-section-scholars"
+                className={`filter-pill scholars-trigger ${
+                  activeSection === 'scholars' ? 'active' : ''
+                }`}
+                aria-haspopup="menu"
+                aria-expanded={scholarsOpen}
+                onClick={() => setScholarsOpen((prev) => !prev)}
+              >
+                <BookOpen size={15} />
+                <span>
+                  {activeSection === 'scholars' && activeScholar
+                    ? `${t.sectionScholars}: ${lang === 'ar' ? activeScholar.ar : activeScholar.en}`
+                    : t.sectionScholars}
+                </span>
+                <ChevronDown
+                  size={15}
+                  className={`submenu-chevron ${scholarsOpen ? 'open' : ''}`}
+                />
+              </button>
+
+              {scholarsOpen && (
+                <div
+                  className="scholars-submenu filter-submenu"
+                  role="menu"
+                  aria-label={t.sectionScholars}
+                >
+                  <div className="scholars-submenu-header">
+                    <span>{t.chooseScholar}</span>
+                    <span className="scholars-submenu-count">{SCHOLARS.length}</span>
+                  </div>
+                  <div className="scholars-submenu-list">
+                    {SCHOLARS.map((sch) => {
+                      const isSelected =
+                        activeSection === 'scholars' && activeSubSection === sch.id;
+                      return (
+                        <button
+                          key={sch.id}
+                          type="button"
+                          role="menuitem"
+                          id={`filter-sub-${sch.id}`}
+                          className={`scholars-submenu-item ${isSelected ? 'active' : ''}`}
+                          onClick={() => {
+                            onSelectScholar(sch.id, false);
+                            setScholarsOpen(false);
+                          }}
+                        >
+                          <span className="scholar-item-dot" />
+                          <span className="scholar-item-name">
+                            {lang === 'ar' ? sch.ar : sch.en}
+                          </span>
+                          {isSelected && <Check size={14} className="scholar-item-check" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="pill-group">
@@ -116,21 +200,23 @@ export function SectionFilterBar({
         </div>
       </div>
 
-      <div className="filter-row">
-        <div className="pill-group">
-          {subTabs.map((sub) => (
-            <button
-              key={sub.id}
-              type="button"
-              id={`filter-sub-${sub.id}`}
-              className={`filter-pill sub ${activeSubSection === sub.id ? 'active' : ''}`}
-              onClick={() => onSelectSubSection(sub.id)}
-            >
-              {sub.label}
-            </button>
-          ))}
+      {subTabs.length > 0 && (
+        <div className="filter-row">
+          <div className="pill-group">
+            {subTabs.map((sub) => (
+              <button
+                key={sub.id}
+                type="button"
+                id={`filter-sub-${sub.id}`}
+                className={`filter-pill sub ${activeSubSection === sub.id ? 'active' : ''}`}
+                onClick={() => onSelectSubSection(sub.id)}
+              >
+                {sub.label}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
