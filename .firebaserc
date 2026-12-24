@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "analytical-circuit-sc43l",
+    "production": "analytical-circuit-sc43l"
+  }
+}

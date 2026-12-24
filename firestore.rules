@@ -1,0 +1,218 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection media_items (ID: slug) -> server-managed global curated Ahl al-Sunnah Islamic catalog; public read when authenticated & isPublic == true
+// - Collection video_stats (ID: {platform}_{externalId}) -> server-managed atomic likes counts and metadata for community Top Liked ranking; client writes denied
+// - Collection user_likes (ID: {uid}_{videoKey}) -> server-managed atomic per-user like records; owner read only, client writes denied
+// - Collection user_media (ID: auto-id) -> personal videos added by signed-in user; owner CRUD with strict schema & immutable ownerId/createdAt
+// - Collection user_channels (ID: {uid}_{channelId}) -> user subscribed YouTube channels (from OAuth, @handle, CSV, curated directory, or 1-click video Subscribe); owner CRUD with deterministic ID & immutable ownerId/channelId/createdAt
+// - Collection user_favorites (ID: {uid}_{mediaId}) -> user watchlist entries; owner CRUD with deterministic ID & immutable ownerId/mediaId/createdAt
+// - Collection watch_history (ID: {uid}_{mediaId}) -> user watch history; owner CRUD with deterministic ID & immutable ownerId/mediaId
+// - Collection user_profiles (ID: {uid}) -> per-user preferences (preferredLang, activeProfile, kidsLockEnabled, musicFreeOnly, hashed parentalPinHash); owner get/create/update/delete, list denied
+//
+// Access Matrix:
+// - media_items -> get/list: authenticated users when resource.data.isPublic == true; create/update/delete: server only (false)
+// - video_stats -> get/list: authenticated users; create/update/delete: server only (false)
+// - user_likes -> get/list: owner (resource.data.ownerId == request.auth.uid); create/update/delete: server only (false)
+// - user_media -> get/list/delete: owner; create/update: owner + isValidUserMedia + immutable ownerId/createdAt
+// - user_channels -> get/list/delete: owner; create: owner + doc ID == {uid}_{channelId} + isValidUserChannel; update: owner + immutable ownerId/channelId/createdAt + isValidUserChannel
+// - user_favorites -> get/list/delete: owner; create: owner + doc ID == {uid}_{mediaId} + isValidUserFavorite; update: owner + immutable ownerId/mediaId/createdAt + isValidUserFavorite
+// - watch_history -> get/list/delete: owner; create: owner + doc ID == {uid}_{mediaId} + isValidWatchHistory; update: owner + immutable ownerId/mediaId + isValidWatchHistory
+// - user_profiles -> get/delete: isOwner(uid); list: denied; create/update: isOwner(uid) + immutable ownerId + isValidUserProfile
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidSection(val) {
+      return val is string && (val == 'kids' || val == 'adults' || val == 'family');
+    }
+
+    function isValidSubSection(val) {
+      return val is string && (val == 'boys' || val == 'girls' || val == 'men' || val == 'women' || val == 'all');
+    }
+
+    function isValidPlatform(val) {
+      return val is string && (val == 'youtube' || val == 'dailymotion');
+    }
+
+    function isValidExternalId(val) {
+      return val is string && val.size() >= 4 && val.size() <= 64 && val.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidChannelId(val) {
+      return val is string && val.size() >= 22 && val.size() <= 32 && val.matches('^UC[a-zA-Z0-9_-]{20,30}$');
+    }
+
+    function isValidOptionalUrl(val) {
+      return val is string && val.size() <= 500 && (val == '' || val.matches('^https://.*') || val.matches('^http://.*') || val.matches('^/[^/].*'));
+    }
+
+    function isValidUserMedia(data) {
+      return data.keys().hasAll(['ownerId', 'titleAr', 'titleEn', 'descriptionAr', 'section', 'subSection', 'category', 'platform', 'externalId', 'thumbnailUrl', 'scholarOrChannel', 'language', 'durationLabel', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'titleAr', 'titleEn', 'descriptionAr', 'section', 'subSection', 'category', 'platform', 'externalId', 'thumbnailUrl', 'scholarOrChannel', 'language', 'durationLabel', 'createdAt'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.titleAr is string && data.titleAr.size() > 0 && data.titleAr.size() <= 180
+        && data.titleEn is string && data.titleEn.size() <= 180
+        && data.descriptionAr is string && data.descriptionAr.size() <= 600
+        && isValidSection(data.section)
+        && isValidSubSection(data.subSection)
+        && data.category is string && data.category.size() <= 60
+        && isValidPlatform(data.platform)
+        && isValidExternalId(data.externalId)
+        && isValidOptionalUrl(data.thumbnailUrl)
+        && data.scholarOrChannel is string && data.scholarOrChannel.size() <= 120
+        && data.language is string && (data.language == 'ar' || data.language == 'en' || data.language == 'multi')
+        && data.durationLabel is string && data.durationLabel.size() <= 32
+        && data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
+    }
+
+    function isValidUserChannel(data) {
+      return data.keys().hasAll(['ownerId', 'channelId', 'channelTitle', 'channelHandle', 'thumbnailUrl', 'section', 'subSection', 'source', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'channelId', 'channelTitle', 'channelHandle', 'thumbnailUrl', 'section', 'subSection', 'source', 'createdAt'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && isValidChannelId(data.channelId)
+        && data.channelTitle is string && data.channelTitle.size() > 0 && data.channelTitle.size() <= 140
+        && data.channelHandle is string && data.channelHandle.size() <= 100
+        && isValidOptionalUrl(data.thumbnailUrl)
+        && isValidSection(data.section)
+        && isValidSubSection(data.subSection)
+        && data.source is string && (data.source == 'oauth' || data.source == 'handle' || data.source == 'csv' || data.source == 'featured' || data.source == 'video')
+        && data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
+    }
+
+    function isValidUserFavorite(data) {
+      return data.keys().hasAll(['ownerId', 'mediaId', 'titleAr', 'titleEn', 'platform', 'externalId', 'section', 'subSection', 'thumbnailUrl', 'scholarOrChannel', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'mediaId', 'titleAr', 'titleEn', 'platform', 'externalId', 'section', 'subSection', 'thumbnailUrl', 'scholarOrChannel', 'createdAt'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.mediaId is string && data.mediaId.size() > 0 && data.mediaId.size() <= 96
+        && data.titleAr is string && data.titleAr.size() > 0 && data.titleAr.size() <= 180
+        && data.titleEn is string && data.titleEn.size() <= 180
+        && isValidPlatform(data.platform)
+        && isValidExternalId(data.externalId)
+        && isValidSection(data.section)
+        && isValidSubSection(data.subSection)
+        && isValidOptionalUrl(data.thumbnailUrl)
+        && data.scholarOrChannel is string && data.scholarOrChannel.size() <= 120
+        && data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
+    }
+
+    function isValidWatchHistory(data) {
+      return data.keys().hasAll(['ownerId', 'mediaId', 'titleAr', 'titleEn', 'platform', 'externalId', 'section', 'subSection', 'thumbnailUrl', 'scholarOrChannel', 'durationLabel', 'watchedAt'])
+        && data.keys().hasOnly(['ownerId', 'mediaId', 'titleAr', 'titleEn', 'platform', 'externalId', 'section', 'subSection', 'thumbnailUrl', 'scholarOrChannel', 'durationLabel', 'watchedAt'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.mediaId is string && data.mediaId.size() > 0 && data.mediaId.size() <= 96
+        && data.titleAr is string && data.titleAr.size() > 0 && data.titleAr.size() <= 180
+        && data.titleEn is string && data.titleEn.size() <= 180
+        && isValidPlatform(data.platform)
+        && isValidExternalId(data.externalId)
+        && isValidSection(data.section)
+        && isValidSubSection(data.subSection)
+        && isValidOptionalUrl(data.thumbnailUrl)
+        && data.scholarOrChannel is string && data.scholarOrChannel.size() <= 120
+        && data.durationLabel is string && data.durationLabel.size() <= 32
+        && data.watchedAt is string && data.watchedAt.size() > 0 && data.watchedAt.size() <= 64;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'preferredLang', 'activeProfile', 'kidsLockEnabled', 'musicFreeOnly', 'parentalPinHash', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'preferredLang', 'activeProfile', 'kidsLockEnabled', 'musicFreeOnly', 'parentalPinHash', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.preferredLang is string && (data.preferredLang == 'ar' || data.preferredLang == 'en')
+        && data.activeProfile is string && (data.activeProfile == 'family' || data.activeProfile == 'kids_boys' || data.activeProfile == 'kids_girls' || data.activeProfile == 'adults_men' || data.activeProfile == 'adults_women')
+        && data.kidsLockEnabled is bool
+        && data.musicFreeOnly is bool
+        && data.parentalPinHash is string && data.parentalPinHash.size() <= 128
+        && data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 64;
+    }
+
+    match /media_items/{itemId} {
+      allow get, list: if isAuthenticated() && resource.data.isPublic == true;
+      allow create, update, delete: if false;
+    }
+
+    match /video_stats/{videoKey} {
+      allow get, list: if isAuthenticated();
+      allow create, update, delete: if false;
+    }
+
+    match /user_likes/{likeDocId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
+    match /user_media/{itemId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && isValidUserMedia(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && isValidUserMedia(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /user_channels/{channelDocId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && isValidUserChannel(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid
+        && channelDocId == request.auth.uid + '_' + request.resource.data.channelId;
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'channelId', 'createdAt'])
+        && isValidUserChannel(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /user_favorites/{favId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && isValidUserFavorite(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid
+        && favId == request.auth.uid + '_' + request.resource.data.mediaId;
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'mediaId', 'createdAt'])
+        && isValidUserFavorite(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /watch_history/{historyId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && isValidWatchHistory(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid
+        && historyId == request.auth.uid + '_' + request.resource.data.mediaId;
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'mediaId'])
+        && isValidWatchHistory(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /user_profiles/{uid} {
+      allow get: if isOwner(uid);
+      allow list: if false;
+      allow create: if isOwner(uid)
+        && isValidUserProfile(request.resource.data)
+        && request.resource.data.ownerId == uid;
+      allow update: if isOwner(uid)
+        && areImmutableFieldsUnchanged(['ownerId'])
+        && isValidUserProfile(request.resource.data);
+      allow delete: if isOwner(uid);
+    }
+  }
+}

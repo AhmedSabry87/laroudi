@@ -1,0 +1,238 @@
+{
+  "entities": {
+    "MediaItem": {
+      "title": "Curated Sunni Islamic Media Item",
+      "description": "Global curated Ahl al-Sunnah Islamic video playable in-app.",
+      "type": "object",
+      "properties": {
+        "titleAr": { "type": "string", "maxLength": 180 },
+        "titleEn": { "type": "string", "maxLength": 180 },
+        "descriptionAr": { "type": "string", "maxLength": 1000 },
+        "descriptionEn": { "type": "string", "maxLength": 1000 },
+        "section": { "type": "string", "pattern": "^(kids|adults|family)$" },
+        "subSection": { "type": "string", "pattern": "^(boys|girls|men|women|all)$" },
+        "category": { "type": "string", "maxLength": 60 },
+        "platform": { "type": "string", "pattern": "^(youtube|dailymotion)$" },
+        "externalId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "channelId": { "type": "string", "maxLength": 32 },
+        "thumbnailUrl": { "type": "string", "maxLength": 500 },
+        "scholarOrChannel": { "type": "string", "maxLength": 120 },
+        "language": { "type": "string", "pattern": "^(ar|en|multi)$" },
+        "durationLabel": { "type": "string", "maxLength": 32 },
+        "musicFree": { "type": "boolean" },
+        "year": { "type": "number" },
+        "ageRating": { "type": "string", "maxLength": 16 },
+        "featured": { "type": "boolean" },
+        "isPublic": { "type": "boolean" },
+        "order": { "type": "number" }
+      },
+      "required": [
+        "titleAr",
+        "titleEn",
+        "section",
+        "subSection",
+        "platform",
+        "externalId",
+        "isPublic"
+      ]
+    },
+    "UserMedia": {
+      "title": "User Personal Islamic Media",
+      "description": "Video saved by a signed-in user to watch inside the app.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "titleAr": { "type": "string", "maxLength": 180 },
+        "titleEn": { "type": "string", "maxLength": 180 },
+        "descriptionAr": { "type": "string", "maxLength": 600 },
+        "section": { "type": "string", "pattern": "^(kids|adults|family)$" },
+        "subSection": { "type": "string", "pattern": "^(boys|girls|men|women|all)$" },
+        "category": { "type": "string", "maxLength": 60 },
+        "platform": { "type": "string", "pattern": "^(youtube|dailymotion)$" },
+        "externalId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "thumbnailUrl": { "type": "string", "maxLength": 500 },
+        "scholarOrChannel": { "type": "string", "maxLength": 120 },
+        "language": { "type": "string", "pattern": "^(ar|en|multi)$" },
+        "durationLabel": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "ownerId",
+        "titleAr",
+        "section",
+        "subSection",
+        "platform",
+        "externalId",
+        "createdAt"
+      ]
+    },
+    "UserChannel": {
+      "title": "User Subscribed YouTube Channel",
+      "description": "YouTube channel subscribed by a signed-in user for automatic 5-minute syncing.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "channelId": { "type": "string", "maxLength": 32, "pattern": "^UC[a-zA-Z0-9_-]{20,30}$" },
+        "channelTitle": { "type": "string", "maxLength": 140 },
+        "channelHandle": { "type": "string", "maxLength": 100 },
+        "thumbnailUrl": { "type": "string", "maxLength": 500 },
+        "section": { "type": "string", "pattern": "^(kids|adults|family)$" },
+        "subSection": { "type": "string", "pattern": "^(boys|girls|men|women|all)$" },
+        "source": { "type": "string", "pattern": "^(oauth|handle|csv|featured|video)$" },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "ownerId",
+        "channelId",
+        "channelTitle",
+        "section",
+        "subSection",
+        "source",
+        "createdAt"
+      ]
+    },
+    "VideoStats": {
+      "title": "Community Video Likes Stats",
+      "description": "Server-managed aggregated likes counter and metadata for ranking Top Liked videos.",
+      "type": "object",
+      "properties": {
+        "videoKey": { "type": "string", "maxLength": 96 },
+        "likesCount": { "type": "number" },
+        "platform": { "type": "string", "pattern": "^(youtube|dailymotion)$" },
+        "externalId": { "type": "string", "maxLength": 64 },
+        "titleAr": { "type": "string", "maxLength": 180 },
+        "titleEn": { "type": "string", "maxLength": 180 },
+        "section": { "type": "string", "pattern": "^(kids|adults|family)$" },
+        "subSection": { "type": "string", "pattern": "^(boys|girls|men|women|all)$" },
+        "thumbnailUrl": { "type": "string", "maxLength": 500 },
+        "scholarOrChannel": { "type": "string", "maxLength": 120 },
+        "channelId": { "type": "string", "maxLength": 32 },
+        "durationLabel": { "type": "string", "maxLength": 32 },
+        "language": { "type": "string", "pattern": "^(ar|en|multi)$" },
+        "musicFree": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["videoKey", "likesCount", "platform", "externalId", "updatedAt"]
+    },
+    "UserLike": {
+      "title": "User Video Like Record",
+      "description": "Server-managed atomic record of a user liking a video.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "videoKey": { "type": "string", "maxLength": 96 },
+        "platform": { "type": "string", "pattern": "^(youtube|dailymotion)$" },
+        "externalId": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["ownerId", "videoKey", "platform", "externalId", "createdAt"]
+    },
+    "UserFavorite": {
+      "title": "User Favorite / Watchlist Entry",
+      "description": "Saved favorite Islamic video in a user's personal watchlist.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "mediaId": { "type": "string", "maxLength": 96 },
+        "titleAr": { "type": "string", "maxLength": 180 },
+        "titleEn": { "type": "string", "maxLength": 180 },
+        "platform": { "type": "string", "pattern": "^(youtube|dailymotion)$" },
+        "externalId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "section": { "type": "string", "pattern": "^(kids|adults|family)$" },
+        "subSection": { "type": "string", "pattern": "^(boys|girls|men|women|all)$" },
+        "thumbnailUrl": { "type": "string", "maxLength": 500 },
+        "scholarOrChannel": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "ownerId",
+        "mediaId",
+        "titleAr",
+        "platform",
+        "externalId",
+        "section",
+        "subSection",
+        "createdAt"
+      ]
+    },
+    "WatchHistoryItem": {
+      "title": "Watch History Entry",
+      "description": "Recently watched Islamic video for continue watching across devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "mediaId": { "type": "string", "maxLength": 96 },
+        "titleAr": { "type": "string", "maxLength": 180 },
+        "titleEn": { "type": "string", "maxLength": 180 },
+        "platform": { "type": "string", "pattern": "^(youtube|dailymotion)$" },
+        "externalId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "section": { "type": "string", "pattern": "^(kids|adults|family)$" },
+        "subSection": { "type": "string", "pattern": "^(boys|girls|men|women|all)$" },
+        "thumbnailUrl": { "type": "string", "maxLength": 500 },
+        "scholarOrChannel": { "type": "string", "maxLength": 120 },
+        "durationLabel": { "type": "string", "maxLength": 32 },
+        "watchedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "ownerId",
+        "mediaId",
+        "titleAr",
+        "platform",
+        "externalId",
+        "section",
+        "subSection",
+        "watchedAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "User Profile & Parental Settings",
+      "description": "Per-user preferences, music-free mode, active family/kids profile, and hashed parental lock PIN.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "preferredLang": { "type": "string", "pattern": "^(ar|en)$" },
+        "activeProfile": { "type": "string", "pattern": "^(family|kids_boys|kids_girls|adults_men|adults_women)$" },
+        "kidsLockEnabled": { "type": "boolean" },
+        "musicFreeOnly": { "type": "boolean" },
+        "parentalPinHash": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["ownerId", "preferredLang", "activeProfile", "kidsLockEnabled", "musicFreeOnly", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/media_items/{itemId}": {
+      "schema": "MediaItem",
+      "description": "Global curated Sunni Islamic catalog seeded and managed by backend Admin SDK."
+    },
+    "/user_media/{itemId}": {
+      "schema": "UserMedia",
+      "description": "Personal videos added by a signed-in user."
+    },
+    "/user_channels/{channelDocId}": {
+      "schema": "UserChannel",
+      "description": "User subscribed YouTube channels synced every 5 minutes inside Noor."
+    },
+    "/video_stats/{videoKey}": {
+      "schema": "VideoStats",
+      "description": "Server-managed aggregated likes counter for community Top Liked ranking."
+    },
+    "/user_likes/{likeDocId}": {
+      "schema": "UserLike",
+      "description": "Server-managed atomic per-user like records readable by owner."
+    },
+    "/user_favorites/{favId}": {
+      "schema": "UserFavorite",
+      "description": "User watchlist and favorites synced across all devices."
+    },
+    "/watch_history/{historyId}": {
+      "schema": "WatchHistoryItem",
+      "description": "User watch history synced across all devices."
+    },
+    "/user_profiles/{uid}": {
+      "schema": "UserProfile",
+      "description": "User preferences, music-free toggle, active audience profile, and parental PIN."
+    }
+  }
+}
