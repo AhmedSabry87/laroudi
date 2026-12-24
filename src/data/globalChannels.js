@@ -305,14 +305,106 @@ export const YOUTUBE_ENDLESS_PRESETS = {
 
 // Da'wah scholars section (Ahl al-Sunnah). subSection = scholar id.
 export const SCHOLARS = [
-  { id: 'amgad', ar: 'أمجد سمير', en: 'Amgad Samir', q: 'الشيخ أمجد سمير', match: ['أمجد سمير', 'امجد سمير', 'amgad samir'] },
-  { id: 'samir', ar: 'سمير مصطفى', en: 'Samir Mostafa', q: 'الشيخ سمير مصطفى', match: ['سمير مصطفى', 'samir mostafa'] },
-  { id: 'huwaini', ar: 'أبو إسحاق الحويني', en: 'Abu Ishaq Al-Huwaini', q: 'الشيخ أبو إسحاق الحويني رحمه الله', match: ['الحويني', 'huwaini', 'howeny'] },
-  { id: 'ayman', ar: 'أيمن عبد الرحيم', en: 'Ayman Abdelrahim', q: 'الشيخ أيمن عبد الرحيم', match: ['أيمن عبد الرحيم', 'ايمن عبد الرحيم', 'ayman abdelrahim'] },
-  { id: 'hazem', ar: 'حازم شومان', en: 'Hazem Shouman', q: 'الشيخ حازم شومان', match: ['حازم شومان', 'hazem shouman'] },
-  { id: 'amir', ar: 'أمير منير', en: 'Amir Mounir', q: 'الشيخ أمير منير', match: ['أمير منير', 'امير منير', 'amir mounir'] },
-  { id: 'ghalyz', ar: 'محمد الغليظ', en: 'Mohamed El-Ghalyz', q: 'الشيخ محمد الغليظ', match: ['الغليظ', 'ghaliz', 'ghalyz'] },
-  { id: 'hassan', ar: 'محمد حسان', en: 'Mohamed Hassan', q: 'الشيخ محمد حسان', match: ['محمد حسان', 'mohamed hassan'] },
-  { id: 'yaqoub', ar: 'محمد حسين يعقوب', en: 'Mohamed Hussein Yaqoub', q: 'الشيخ محمد حسين يعقوب', match: ['حسين يعقوب', 'hussein yaqoub'] },
-  { id: 'adawy', ar: 'مصطفى العدوي', en: 'Mostafa Al-Adawy', q: 'الشيخ مصطفى العدوي', match: ['العدوي', 'adawy', 'adawi'] },
+  {
+    id: 'amgad',
+    ar: 'أمجد سمير',
+    en: 'Amgad Samir',
+    q: 'الشيخ أمجد سمير',
+    match: ['أمجد سمير', 'امجد سمير', 'amgad samir'],
+    officialChannels: [
+      { channelId: 'UC_FFy2YxiElNMba-t-6VwTA', titleAr: 'أمجد سمير (القناة الرسمية)', titleEn: 'Amgad Samir (Official)' },
+      { channelId: 'UCoFflcHXUS78RlNMQJDbNGw', titleAr: 'أمجد سمير | القناة العلمية', titleEn: 'Amgad Samir Academic' },
+    ],
+  },
+  {
+    id: 'samir',
+    ar: 'سمير مصطفى',
+    en: 'Samir Mostafa',
+    q: 'الشيخ سمير مصطفى',
+    match: ['سمير مصطفى', 'سمير مصطفي', 'samir mostafa', 'samir moustafa'],
+    officialChannels: [
+      { channelId: 'UCch6Y4YgssEzMa4Q5zw4xjw', titleAr: 'قناة الشيخ سمير مصطفى الرسمية', titleEn: 'Sheikh Samir Mostafa Official' },
+    ],
+  },
+  {
+    id: 'huwaini',
+    ar: 'أبو إسحاق الحويني',
+    en: 'Abu Ishaq Al-Huwaini',
+    q: 'الشيخ أبو إسحاق الحويني رحمه الله',
+    match: ['الحويني', 'الحوينى', 'huwaini', 'huwayni', 'howeny'],
+    officialChannels: [
+      { channelId: 'UC43bHWI3eZwfxOONWdQBi-w', titleAr: 'الشيخ أبو إسحاق الحويني (الرسمية)', titleEn: 'Sheikh Abu Ishaq Al-Huwaini Official' },
+    ],
+  },
+  {
+    id: 'ayman',
+    ar: 'أيمن عبد الرحيم',
+    en: 'Ayman Abdelrahim',
+    q: 'الشيخ أيمن عبد الرحيم',
+    match: ['أيمن عبد الرحيم', 'ايمن عبد الرحيم', 'أيمن عبدالرحيم', 'ايمن عبدالرحيم', 'ayman abdelrahim'],
+    officialChannels: [
+      { channelId: 'UCQywk1Q7YQ_UITeh4fr6Ejg', titleAr: 'أيمن عبدالرحيم — الأعمال الكاملة', titleEn: 'Ayman Abdelrahim Complete Works' },
+    ],
+  },
+  {
+    id: 'hazem',
+    ar: 'حازم شومان',
+    en: 'Hazem Shouman',
+    q: 'الشيخ حازم شومان',
+    match: ['حازم شومان', 'hazem shouman'],
+    officialChannels: [
+      { channelId: 'UCPuLTQ4ftEgpxfdSlN3Guhg', titleAr: 'د. حازم شومان (القناة الرسمية)', titleEn: 'Dr. Hazem Shouman Official' },
+    ],
+  },
+  {
+    id: 'amir',
+    ar: 'أمير منير',
+    en: 'Amir Mounir',
+    q: 'الشيخ أمير منير',
+    match: ['أمير منير', 'امير منير', 'amir mounir'],
+    officialChannels: [
+      { channelId: 'UCp479sePW_R7NM8AhPyUDoQ', titleAr: 'أمير منير (القناة الرسمية)', titleEn: 'Amir Mounir Official' },
+    ],
+  },
+  {
+    id: 'ghalyz',
+    ar: 'محمد الغليظ',
+    en: 'Mohamed El-Ghalyz',
+    q: 'الشيخ محمد الغليظ',
+    match: ['الغليظ', 'ghaliz', 'ghalyz', 'elghaleez'],
+    officialChannels: [
+      { channelId: 'UC87hmYpPnVdgmv4bvs0V-eg', titleAr: 'محمد الغليظ (القناة الرسمية)', titleEn: 'Mohammad Elghaleez Official' },
+    ],
+  },
+  {
+    id: 'hassan',
+    ar: 'محمد حسان',
+    en: 'Mohamed Hassan',
+    q: 'الشيخ محمد حسان',
+    match: ['محمد حسان', 'mohamed hassan'],
+    officialChannels: [
+      { channelId: 'UCr4Kz8-cozLWzGYa1WICePw', titleAr: 'القناة الرسمية للشيخ د. محمد حسان', titleEn: 'Sheikh Dr. Mohamed Hassan Official' },
+    ],
+  },
+  {
+    id: 'yaqoub',
+    ar: 'محمد حسين يعقوب',
+    en: 'Mohamed Hussein Yaqoub',
+    q: 'الشيخ محمد حسين يعقوب',
+    match: ['حسين يعقوب', 'يعقوب', 'hussein yaqoub'],
+    officialChannels: [
+      { channelId: 'UCdwmI3CAhNtmtr2Q8n44tlA', titleAr: 'الشيخ محمد حسين يعقوب (الرسمية)', titleEn: 'Sheikh Mohamed Hussein Yaqoub Official' },
+    ],
+  },
+  {
+    id: 'adawy',
+    ar: 'مصطفى العدوي',
+    en: 'Mostafa Al-Adawy',
+    q: 'الشيخ مصطفى العدوي',
+    match: ['العدوي', 'العدوى', 'adawy', 'adawi', 'aladwy'],
+    officialChannels: [
+      { channelId: 'UCYW44APHfIo0GyAO9iosHjQ', titleAr: 'الشيخ مصطفى العدوي (القناة الرسمية)', titleEn: 'Sheikh Mostafa Al-Adawy Official' },
+      { channelId: 'UCkL2vNPCvXU1niLe7KhKFXg', titleAr: 'الشيخ مصطفى العدوي (فتاوى ودروس)', titleEn: 'Sheikh Mostafa Al-Adawy Lectures' },
+    ],
+  },
 ];

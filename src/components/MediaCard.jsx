@@ -8,6 +8,8 @@ import {
   Bell,
   BellRing,
   VolumeX,
+  ListVideo,
+  BadgeCheck,
 } from 'lucide-react';
 import { getSectionLabel, getSubSectionLabel } from '../lib/i18n';
 
@@ -45,7 +47,7 @@ export function MediaCard({
 
   return (
     <article
-      className="media-card card-enter"
+      className={`media-card card-enter ${item.isPlaylist ? 'media-card-playlist' : ''}`}
       tabIndex={0}
       role="button"
       onClick={() => onPlay(item)}
@@ -69,7 +71,7 @@ export function MediaCard({
 
         <div className="card-play-overlay">
           <div className="play-circle" aria-hidden="true">
-            <Play size={22} fill="currentColor" />
+            {item.isPlaylist ? <ListVideo size={22} /> : <Play size={22} fill="currentColor" />}
           </div>
         </div>
 
@@ -97,14 +99,33 @@ export function MediaCard({
           </button>
         </div>
 
-        {item.durationLabel && <span className="duration-badge">{item.durationLabel}</span>}
+        {item.isPlaylist ? (
+          <span className="playlist-thumb-badge">
+            <ListVideo size={14} />
+            <span>{item.playlistCountLabel || t.playlistBadge}</span>
+          </span>
+        ) : (
+          item.durationLabel && <span className="duration-badge">{item.durationLabel}</span>
+        )}
       </div>
 
       <div className="card-body">
         <div className="card-tags">
           <span className="tiny-tag">{getSectionLabel(item.section, t)}</span>
           <span className="tiny-tag sub">{getSubSectionLabel(item.subSection, t)}</span>
-          {item.language && (
+          {item.isPlaylist && (
+            <span className="tiny-tag playlist-tag">
+              <ListVideo size={11} />
+              <span>{t.playlistBadge}</span>
+            </span>
+          )}
+          {item.isOfficialChannel && (
+            <span className="tiny-tag official-tag">
+              <BadgeCheck size={11} />
+              <span>{t.officialChannelBadge}</span>
+            </span>
+          )}
+          {item.language && !item.isPlaylist && (
             <span className="tiny-tag">{item.language === 'en' ? 'EN' : 'عربي'}</span>
           )}
         </div>
@@ -150,6 +171,7 @@ export function MediaCard({
               className={`social-pill-btn sub ${isSubscribed ? 'active' : ''}`}
               disabled={subBusy}
               onClick={handleSubClick}
+              title={t.subscribeTooltip}
               aria-label={isSubscribed ? t.subscribedBtn : t.subscribeBtn}
             >
               {isSubscribed ? <BellRing size={13} /> : <Bell size={13} />}

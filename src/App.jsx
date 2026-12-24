@@ -191,10 +191,14 @@ export function App() {
 
         setDiscoverItems((prev) => {
           if (!append) return incoming;
-          const seen = new Set(prev.map((x) => `${x.platform}_${x.externalId}`));
+          const toKey = (x) =>
+            x.isPlaylist && x.playlistId
+              ? `${x.platform || 'youtube'}_pl_${x.playlistId}`
+              : `${x.platform || 'youtube'}_${x.externalId}`;
+          const seen = new Set(prev.map(toKey));
           const next = [...prev];
           for (const item of incoming) {
-            const k = `${item.platform}_${item.externalId}`;
+            const k = toKey(item);
             if (!seen.has(k)) {
               seen.add(k);
               next.push(item);
@@ -536,6 +540,14 @@ export function App() {
   );
 
   const getVideoKey = (item) => `${item.platform || 'youtube'}_${item.externalId}`;
+  const getItemKey = (item) =>
+    item.isPlaylist && item.playlistId
+      ? `${item.platform || 'youtube'}_pl_${item.playlistId}`
+      : `${item.platform || 'youtube'}_${item.externalId}`;
+  const toFirestoreSection = (sec) =>
+    sec === 'kids' || sec === 'adults' || sec === 'family' ? sec : 'adults';
+  const toFirestoreSubSection = (sub) =>
+    ['boys', 'girls', 'men', 'women', 'all'].includes(sub) ? sub : 'all';
 
   const allItems = useMemo(() => {
     const seen = new Set();
@@ -543,7 +555,7 @@ export function App() {
     for (const item of [...userMedia, ...catalog, ...discoverItems]) {
       if (kidsLockEnabled && item.section !== 'kids') continue;
       if (musicFreeOnly && item.musicFree === false) continue;
-      const key = getVideoKey(item);
+      const key = getItemKey(item);
       if (seen.has(key)) continue;
       seen.add(key);
       merged.push(item);
@@ -635,8 +647,8 @@ export function App() {
         titleEn: (item.titleEn || item.titleAr || '').slice(0, 180),
         platform: item.platform,
         externalId: item.externalId,
-        section: item.section,
-        subSection: item.subSection,
+        section: toFirestoreSection(item.section),
+        subSection: toFirestoreSubSection(item.subSection),
         thumbnailUrl: (item.thumbnailUrl || '').slice(0, 500),
         scholarOrChannel: (item.scholarOrChannel || '').slice(0, 120),
         durationLabel: (item.durationLabel || '').slice(0, 32),
@@ -733,8 +745,8 @@ export function App() {
         channelTitle: (channelTitle || channelId).slice(0, 140),
         channelHandle: existing?.channelHandle || '',
         thumbnailUrl: existing?.thumbnailUrl || '',
-        section: kidsLockEnabled ? 'kids' : item.section || 'family',
-        subSection: item.subSection || 'all',
+        section: kidsLockEnabled ? 'kids' : toFirestoreSection(item.section || 'family'),
+        subSection: toFirestoreSubSection(item.subSection || 'all'),
         source: 'video',
         createdAt: existing?.createdAt || new Date().toISOString(),
       });
@@ -763,8 +775,8 @@ export function App() {
           titleEn: (item.titleEn || item.titleAr || '').slice(0, 180),
           platform: item.platform,
           externalId: item.externalId,
-          section: item.section,
-          subSection: item.subSection,
+          section: toFirestoreSection(item.section),
+          subSection: toFirestoreSubSection(item.subSection),
           thumbnailUrl: (item.thumbnailUrl || '').slice(0, 500),
           scholarOrChannel: (item.scholarOrChannel || '').slice(0, 120),
           createdAt: new Date().toISOString(),
@@ -1106,7 +1118,7 @@ export function App() {
             <div className="auth-banner-text">
               <span>{t.signInPromptBanner}</span>
             </div>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div className="auth-banner-actions">
               <button
                 type="button"
                 className="btn btn-emerald"
@@ -1369,6 +1381,47 @@ export function App() {
                   <span>{t.addVideoBtn}</span>
                 </button>
               </div>
+            ) : activeSection === 'scholars' && !searchQuery.trim() ? (
+              (() => {
+                const scholarPlaylists = filteredItems.filter((i) => i.isPlaylist);
+                const scholarVideos = filteredItems.filter((i) => !i.isPlaylist);
+                return (
+                  <>
+                    {scholarPlaylists.length > 0 && (
+                      <section className="media-section-block">
+                        <div className="section-header">
+                          <h2 className="section-heading">
+                            <span className="section-accent-bar" />
+                            <span>
+                              {currentScopeLabel} — {t.scholarsPlaylistsRow}
+                            </span>
+                          </h2>
+                          <span className="section-count">{scholarPlaylists.length}</span>
+                        </div>
+                        <div className="media-grid">
+                          {scholarPlaylists.map((item) => renderCard(item, 'sch-pl'))}
+                        </div>
+                      </section>
+                    )}
+                    {scholarVideos.length > 0 && (
+                      <section className="media-section-block">
+                        <div className="section-header">
+                          <h2 className="section-heading">
+                            <span className="section-accent-bar" />
+                            <span>
+                              {currentScopeLabel} — {t.scholarsVideosRow}
+                            </span>
+                          </h2>
+                          <span className="section-count">{scholarVideos.length}+</span>
+                        </div>
+                        <div className="media-grid">
+                          {scholarVideos.map((item) => renderCard(item, 'sch-vid'))}
+                        </div>
+                      </section>
+                    )}
+                  </>
+                );
+              })()
             ) : (
               <section className="media-section-block">
                 <div className="section-header">

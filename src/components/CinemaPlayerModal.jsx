@@ -12,16 +12,32 @@ import {
   Bell,
   BellRing,
   VolumeX,
+  ListVideo,
+  ChevronRight,
+  ChevronLeft,
+  Loader2,
+  BadgeCheck,
 } from 'lucide-react';
 import { getSectionLabel, getSubSectionLabel } from '../lib/i18n';
 
-function getEmbedSrc(item) {
-  if (item.platform === 'dailymotion') {
-    return `https://geo.dailymotion.com/player.html?video=${encodeURIComponent(item.externalId)}`;
+function getEmbedSrc(target) {
+  if (target.platform === 'dailymotion') {
+    return `https://geo.dailymotion.com/player.html?video=${encodeURIComponent(target.externalId)}`;
+  }
+  const params = new URLSearchParams({
+    autoplay: '1',
+    rel: '0',
+    modestbranding: '1',
+    hl: 'ar',
+    cc_lang_pref: 'ar',
+    cc_load_policy: '1',
+  });
+  if (target.playlistId) {
+    params.set('list', target.playlistId);
   }
   return `https://www.youtube.com/embed/${encodeURIComponent(
-    item.externalId
-  )}?autoplay=1&rel=0&modestbranding=1&hl=ar&cc_lang_pref=ar&cc_load_policy=1`;
+    target.externalId
+  )}?${params.toString()}`;
 }
 
 export function CinemaPlayerModal({
@@ -42,6 +58,62 @@ export function CinemaPlayerModal({
 }) {
   const [theaterMode, setTheaterMode] = useState(false);
   const [subBusy, setSubBusy] = useState(false);
+  const [activeItem, setActiveItem] = useState(item);
+  const [playlistEpisodes, setPlaylistEpisodes] = useState([]);
+  const [playlistTitle, setPlaylistTitle] = useState(item?.playlistTitle || item?.titleAr || '');
+  const [loadingPlaylist, setLoadingPlaylist] = useState(false);
+
+  useEffect(() => {
+    setActiveItem(item);
+    setPlaylistEpisodes([]);
+    setPlaylistTitle(item?.playlistTitle || item?.titleAr || '');
+
+    if (!item?.playlistId) {
+      setLoadingPlaylist(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setLoadingPlaylist(true);
+    fetch(
+      `/api/playlist/${encodeURIComponent(item.playlistId)}?v=${encodeURIComponent(
+        item.externalId || ''
+      )}`,
+      { signal: controller.signal }
+    )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data || !Array.isArray(data.items) || data.items.length === 0) return;
+        const resolvedTitle = data.title || item.playlistTitle || item.titleAr || '';
+        setPlaylistTitle(resolvedTitle);
+        const normalized = data.items.map((ep, idx) => ({
+          ...ep,
+          section: item.section,
+          subSection: item.subSection,
+          isOfficialChannel: Boolean(item.isOfficialChannel || ep.isOfficialChannel),
+          playlistId: item.playlistId,
+          playlistTitle: resolvedTitle,
+          episodeIndex: ep.episodeIndex || idx + 1,
+        }));
+        setPlaylistEpisodes(normalized);
+        if (item.isPlaylist) {
+          const match = normalized.find((ep) => ep.externalId === item.externalId);
+          setActiveItem(match || normalized[0]);
+        }
+      })
+      .catch((err) => {
+        if (err?.name !== 'AbortError') {
+          console.error('Playlist load error:', err);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoadingPlaylist(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [item?.id, item?.playlistId, item?.externalId]);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -51,21 +123,43 @@ export function CinemaPlayerModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  if (!item) return null;
+  if (!item || !activeItem) return null;
 
-  const title = lang === 'ar' ? item.titleAr : item.titleEn || item.titleAr;
+  const isPlaylistMode = Boolean(item.playlistId);
+  const title = lang === 'ar' ? activeItem.titleAr : activeItem.titleEn || activeItem.titleAr;
   const description =
-    lang === 'ar' ? item.descriptionAr : item.descriptionEn || item.descriptionAr;
+    lang === 'ar'
+      ? activeItem.descriptionAr
+      : activeItem.descriptionEn || activeItem.descriptionAr;
+
+  const currentEpIndex = isPlaylistMode
+    ? playlistEpisodes.findIndex((ep) => ep.externalId === activeItem.externalId)
+    : -1;
+
+  const handlePrevEp = () => {
+    if (currentEpIndex > 0) {
+      setActiveItem(playlistEpisodes[currentEpIndex - 1]);
+    }
+  };
+
+  const handleNextEp = () => {
+    if (currentEpIndex >= 0 && currentEpIndex < playlistEpisodes.length - 1) {
+      setActiveItem(playlistEpisodes[currentEpIndex + 1]);
+    }
+  };
 
   const handleSub = async () => {
     if (!onSubscribeChannel || subBusy) return;
     setSubBusy(true);
     try {
-      await onSubscribeChannel(item);
+      await onSubscribeChannel(activeItem);
     } finally {
       setSubBusy(false);
     }
   };
+
+  const PrevIcon = lang === 'ar' ? ChevronRight : ChevronLeft;
+  const NextIcon = lang === 'ar' ? ChevronLeft : ChevronRight;
 
   return (
     <div
@@ -81,9 +175,15 @@ export function CinemaPlayerModal({
         <div className="player-topbar">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
             <span className="meta-chip gold">
-              {item.platform === 'dailymotion' ? 'Dailymotion' : 'YouTube'}
+              {activeItem.platform === 'dailymotion' ? 'Dailymotion' : 'YouTube'}
             </span>
-            {item.musicFree && (
+            {isPlaylistMode && (
+              <span className="meta-chip gold">
+                <ListVideo size={13} />
+                <span>{t.playlistBadge}</span>
+              </span>
+            )}
+            {activeItem.musicFree && (
               <span className="meta-chip emerald">
                 <VolumeX size={13} />
                 <span>{t.musicFreeShort}</span>
@@ -92,9 +192,10 @@ export function CinemaPlayerModal({
             <span className="player-topbar-title">{title}</span>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
             <button
               type="button"
+              id="btn-theater-toggle"
               className="btn btn-secondary"
               style={{ height: 34, padding: '0 12px', fontSize: '0.8rem' }}
               onClick={() => setTheaterMode((prev) => !prev)}
@@ -120,8 +221,8 @@ export function CinemaPlayerModal({
           <div className="player-stage">
             <div className="video-frame-wrapper">
               <iframe
-                key={`${item.platform}-${item.externalId}`}
-                src={getEmbedSrc(item)}
+                key={`${activeItem.platform}-${activeItem.externalId}-${activeItem.playlistId || ''}`}
+                src={getEmbedSrc(activeItem)}
                 title={title}
                 className="video-iframe"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
@@ -132,10 +233,18 @@ export function CinemaPlayerModal({
 
             <div className="player-details">
               <div className="hero-meta-row" style={{ marginBottom: 8 }}>
-                <span className="meta-chip gold">{getSectionLabel(item.section, t)}</span>
-                <span className="meta-chip emerald">{getSubSectionLabel(item.subSection, t)}</span>
-                {item.scholarOrChannel && (
-                  <span className="meta-chip">{item.scholarOrChannel}</span>
+                <span className="meta-chip gold">{getSectionLabel(activeItem.section, t)}</span>
+                <span className="meta-chip emerald">
+                  {getSubSectionLabel(activeItem.subSection, t)}
+                </span>
+                {activeItem.isOfficialChannel && (
+                  <span className="meta-chip emerald">
+                    <BadgeCheck size={13} />
+                    <span>{t.officialChannelBadge}</span>
+                  </span>
+                )}
+                {activeItem.scholarOrChannel && (
+                  <span className="meta-chip">{activeItem.scholarOrChannel}</span>
                 )}
               </div>
 
@@ -146,7 +255,7 @@ export function CinemaPlayerModal({
                   type="button"
                   id="player-like-btn"
                   className={`btn ${isLiked ? 'btn-like-active' : 'btn-secondary'}`}
-                  onClick={() => onToggleLike && onToggleLike(item)}
+                  onClick={() => onToggleLike && onToggleLike(activeItem)}
                 >
                   <Heart size={17} fill={isLiked ? 'currentColor' : 'none'} />
                   <span>
@@ -154,12 +263,13 @@ export function CinemaPlayerModal({
                   </span>
                 </button>
 
-                {item.platform === 'youtube' && onSubscribeChannel && (
+                {activeItem.platform === 'youtube' && onSubscribeChannel && (
                   <button
                     type="button"
                     id="player-subscribe-btn"
                     className={`btn ${isSubscribed ? 'btn-emerald' : 'btn-primary'}`}
                     disabled={subBusy}
+                    title={t.subscribeTooltip}
                     onClick={handleSub}
                   >
                     {isSubscribed ? <BellRing size={17} /> : <Bell size={17} />}
@@ -170,19 +280,19 @@ export function CinemaPlayerModal({
                 <button
                   type="button"
                   className={`btn ${isFavorite ? 'btn-emerald' : 'btn-secondary'}`}
-                  onClick={() => onToggleFavorite(item)}
+                  onClick={() => onToggleFavorite(activeItem)}
                 >
                   {isFavorite ? <BookmarkCheck size={17} /> : <Bookmark size={17} />}
                   <span>{isFavorite ? t.inMyList : t.addToList}</span>
                 </button>
 
-                {item.isUserMedia && onDeleteUserMedia && (
+                {activeItem.isUserMedia && onDeleteUserMedia && (
                   <button
                     type="button"
                     className="btn btn-secondary"
                     style={{ color: '#F87171' }}
                     onClick={() => {
-                      onDeleteUserMedia(item);
+                      onDeleteUserMedia(activeItem);
                       onClose();
                     }}
                   >
@@ -207,38 +317,172 @@ export function CinemaPlayerModal({
 
           {!theaterMode && (
             <aside className="up-next-sidebar">
-              <div className="up-next-title">{t.upNext}</div>
-              <div className="up-next-list">
-                {relatedItems.map((rel) => {
-                  const relTitle = lang === 'ar' ? rel.titleAr : rel.titleEn || rel.titleAr;
-                  const fallback =
-                    rel.section === 'kids' ? '/images/kids-banner.jpg' : '/images/hero-cinema.jpg';
-                  return (
-                    <button
-                      key={rel.id}
-                      type="button"
-                      className="up-next-item"
-                      onClick={() => onSelectItem(rel)}
-                    >
-                      <img
-                        src={rel.thumbnailUrl || fallback}
-                        alt={relTitle}
-                        className="up-next-thumb"
-                        onError={(e) => {
-                          e.currentTarget.src = fallback;
-                        }}
-                      />
-                      <div className="up-next-info">
-                        <h4>{relTitle}</h4>
-                        <span>
-                          {rel.scholarOrChannel || 'YouTube'} •{' '}
-                          {getSubSectionLabel(rel.subSection, t)}
+              {isPlaylistMode ? (
+                <>
+                  <div className="playlist-sidebar-header">
+                    <div className="playlist-sidebar-title-row">
+                      <span className="up-next-title playlist-title-flex">
+                        <ListVideo size={16} />
+                        <span>{t.playlistEpisodesTitle}</span>
+                      </span>
+                      {playlistEpisodes.length > 0 && (
+                        <span className="playlist-counter-badge">
+                          {currentEpIndex >= 0 ? `${currentEpIndex + 1} / ` : ''}
+                          {playlistEpisodes.length}
                         </span>
+                      )}
+                    </div>
+                    {playlistTitle && (
+                      <div className="playlist-sidebar-subtitle">{playlistTitle}</div>
+                    )}
+                    {playlistEpisodes.length > 1 && (
+                      <div className="playlist-nav-row">
+                        <button
+                          type="button"
+                          className="btn btn-secondary playlist-nav-btn"
+                          disabled={currentEpIndex <= 0}
+                          onClick={handlePrevEp}
+                        >
+                          <PrevIcon size={15} />
+                          <span>{t.prevEpisode}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary playlist-nav-btn"
+                          disabled={
+                            currentEpIndex < 0 || currentEpIndex >= playlistEpisodes.length - 1
+                          }
+                          onClick={handleNextEp}
+                        >
+                          <span>{t.nextEpisode}</span>
+                          <NextIcon size={15} />
+                        </button>
                       </div>
-                    </button>
-                  );
-                })}
-              </div>
+                    )}
+                  </div>
+
+                  {loadingPlaylist ? (
+                    <div className="playlist-loading-state">
+                      <Loader2 size={20} className="spin-icon" />
+                      <span>{t.loadingPlaylist}</span>
+                    </div>
+                  ) : playlistEpisodes.length > 0 ? (
+                    <div className="up-next-list">
+                      {playlistEpisodes.map((ep, idx) => {
+                        const isActive = ep.externalId === activeItem.externalId;
+                        const epTitle = lang === 'ar' ? ep.titleAr : ep.titleEn || ep.titleAr;
+                        const fallback =
+                          ep.section === 'kids'
+                            ? '/images/kids-banner.jpg'
+                            : '/images/hero-cinema.jpg';
+                        return (
+                          <button
+                            key={`${ep.externalId}-${idx}`}
+                            type="button"
+                            className={`up-next-item ${isActive ? 'active' : ''}`}
+                            onClick={() => setActiveItem(ep)}
+                          >
+                            <div className="up-next-thumb-wrap">
+                              <img
+                                src={ep.thumbnailUrl || fallback}
+                                alt={epTitle}
+                                className="up-next-thumb"
+                                onError={(e) => {
+                                  e.currentTarget.src = fallback;
+                                }}
+                              />
+                              <span className="playlist-ep-num">{ep.episodeIndex || idx + 1}</span>
+                              {ep.durationLabel && (
+                                <span className="up-next-duration">{ep.durationLabel}</span>
+                              )}
+                            </div>
+                            <div className="up-next-info">
+                              <h4>{epTitle}</h4>
+                              <span>{ep.scholarOrChannel || 'YouTube'}</span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="up-next-title" style={{ marginTop: 8 }}>
+                        {t.upNext}
+                      </div>
+                      <div className="up-next-list">
+                        {relatedItems.map((rel) => {
+                          const relTitle = lang === 'ar' ? rel.titleAr : rel.titleEn || rel.titleAr;
+                          const fallback =
+                            rel.section === 'kids'
+                              ? '/images/kids-banner.jpg'
+                              : '/images/hero-cinema.jpg';
+                          return (
+                            <button
+                              key={rel.id}
+                              type="button"
+                              className="up-next-item"
+                              onClick={() => onSelectItem(rel)}
+                            >
+                              <img
+                                src={rel.thumbnailUrl || fallback}
+                                alt={relTitle}
+                                className="up-next-thumb"
+                                onError={(e) => {
+                                  e.currentTarget.src = fallback;
+                                }}
+                              />
+                              <div className="up-next-info">
+                                <h4>{relTitle}</h4>
+                                <span>
+                                  {rel.scholarOrChannel || 'YouTube'} •{' '}
+                                  {getSubSectionLabel(rel.subSection, t)}
+                                </span>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="up-next-title">{t.upNext}</div>
+                  <div className="up-next-list">
+                    {relatedItems.map((rel) => {
+                      const relTitle = lang === 'ar' ? rel.titleAr : rel.titleEn || rel.titleAr;
+                      const fallback =
+                        rel.section === 'kids'
+                          ? '/images/kids-banner.jpg'
+                          : '/images/hero-cinema.jpg';
+                      return (
+                        <button
+                          key={rel.id}
+                          type="button"
+                          className="up-next-item"
+                          onClick={() => onSelectItem(rel)}
+                        >
+                          <img
+                            src={rel.thumbnailUrl || fallback}
+                            alt={relTitle}
+                            className="up-next-thumb"
+                            onError={(e) => {
+                              e.currentTarget.src = fallback;
+                            }}
+                          />
+                          <div className="up-next-info">
+                            <h4>{relTitle}</h4>
+                            <span>
+                              {rel.scholarOrChannel || 'YouTube'} •{' '}
+                              {getSubSectionLabel(rel.subSection, t)}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
             </aside>
           )}
         </div>

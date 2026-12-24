@@ -169,23 +169,23 @@ export function Header({
           })}
         </nav>
 
-        <div className="header-actions">
-          <div className="search-box">
-            <Search size={16} className="search-icon" />
-            <input
-              id="global-search-input"
-              type="search"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder={t.searchPlaceholder}
-              aria-label={t.searchPlaceholder}
-            />
-          </div>
+        <div className="search-box">
+          <Search size={16} className="search-icon" />
+          <input
+            id="global-search-input"
+            type="search"
+            value={searchQuery}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder={t.searchPlaceholder}
+            aria-label={t.searchPlaceholder}
+          />
+        </div>
 
+        <div className="header-actions">
           <button
             type="button"
             id="btn-header-music-free"
-            className={`btn ${musicFreeOnly ? 'btn-emerald' : 'btn-secondary'} btn-icon-only`}
+            className={`btn ${musicFreeOnly ? 'btn-emerald' : 'btn-secondary'} btn-icon-only hide-mobile`}
             onClick={onToggleMusicFree}
             title={t.musicFreeTooltip}
             aria-label={t.musicFreeBtn}
@@ -229,7 +229,7 @@ export function Header({
           <button
             type="button"
             id="btn-about-modal"
-            className="btn btn-secondary btn-icon-only"
+            className="btn btn-secondary btn-icon-only hide-mobile"
             onClick={onOpenAbout}
             title={t.aboutBtn}
             aria-label={t.aboutBtn}
