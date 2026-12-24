@@ -30,6 +30,7 @@ export function AddScholarModal({
   const [selectedChannel, setSelectedChannel] = useState(null);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState('');
+  const [blocked, setBlocked] = useState(false);
   const [error, setError] = useState('');
 
   const abortRef = useRef(null);
@@ -49,6 +50,7 @@ export function AddScholarModal({
       setAlreadyExists(null);
       setSelectedChannel(null);
       setHasSearched(false);
+      setBlocked(false);
       setError('');
       return;
     }
@@ -58,6 +60,7 @@ export function AddScholarModal({
     abortRef.current = controller;
 
     setSearching(true);
+    setBlocked(false);
     setError('');
 
     try {
@@ -65,6 +68,7 @@ export function AddScholarModal({
       if (controller.signal.aborted) return;
       const channels = Array.isArray(data?.channels) ? data.channels : [];
       setAlreadyExists(data?.alreadyExists || null);
+      setBlocked(Boolean(data?.blocked));
       setResults(channels);
       setSelectedChannel(channels[0] || null);
       setHasSearched(true);
@@ -90,6 +94,7 @@ export function AddScholarModal({
         setAlreadyExists(null);
         setSelectedChannel(null);
         setHasSearched(false);
+        setBlocked(false);
         setError('');
       }
       return undefined;
@@ -234,7 +239,7 @@ export function AddScholarModal({
 
         {!searching && hasSearched && results.length === 0 && !alreadyExists && (
           <div className="sync-panel" style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
-            {t.noChannelsFound}
+            {blocked ? t.blockedScholarSearch : t.noChannelsFound}
           </div>
         )}
 

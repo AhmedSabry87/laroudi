@@ -243,7 +243,7 @@ export function AddVideoModal({ t, kidsLockEnabled, onClose, onResolveUrl, onSav
 
           {error && <div className="error-text">{error}</div>}
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 10 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 10, marginTop: 10 }}>
             <button type="button" className="btn btn-secondary" onClick={onClose}>
               {t.subAll === 'الكل' ? 'إلغاء' : 'Cancel'}
             </button>

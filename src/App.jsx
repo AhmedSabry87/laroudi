@@ -19,6 +19,7 @@ import {
   Youtube,
   Sparkles,
   Heart,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   auth,
@@ -87,6 +88,7 @@ export function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearch = useDeferredValue(searchQuery);
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [searchBlocked, setSearchBlocked] = useState(false);
 
   // Parental controls
   const [kidsLockEnabled, setKidsLockEnabled] = useState(false);
@@ -116,7 +118,9 @@ export function App() {
 
   // Smooth debounce for live server search (420ms)
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 420);
+    const trimmed = searchQuery.trim();
+    if (!trimmed) setSearchBlocked(false);
+    const timer = setTimeout(() => setDebouncedSearch(trimmed), 420);
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
@@ -181,6 +185,7 @@ export function App() {
         discoverAbortRef.current?.abort();
         discoverAbortRef.current = new AbortController();
         setLoadingDiscover(true);
+        setSearchBlocked(false);
         // Immediately clear stale cross-filter results when switching filter/search
         setDiscoverItems([]);
       } else {
@@ -205,6 +210,10 @@ export function App() {
         if (!res.ok) return;
         const data = await res.json();
         const incoming = Array.isArray(data.items) ? data.items : [];
+
+        if (!append) {
+          setSearchBlocked(Boolean(debouncedSearch && data.blocked));
+        }
 
         setDiscoverItems((prev) => {
           if (!append) return incoming;
@@ -639,6 +648,7 @@ export function App() {
   // STRICT filter enforcement — ZERO cross-section or cross-subsection leakage
   const filteredItems = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase();
+    if (q && searchBlocked) return [];
     const list = allItems.filter((item) => {
       if (activeSection !== 'home' && activeSection !== 'library' && activeSection !== 'channels') {
         if (item.section !== activeSection) return false;
@@ -675,6 +685,7 @@ export function App() {
     langFilter,
     musicFreeOnly,
     deferredSearch,
+    searchBlocked,
     sortBy,
     likesMap,
   ]);
@@ -1289,7 +1300,7 @@ export function App() {
                 <span className="section-accent-bar" />
                 <span>{t.navLibrary}</span>
               </h1>
-              <div style={{ display: 'flex', gap: 10 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
                 <button
                   type="button"
                   className="btn btn-emerald"
@@ -1451,16 +1462,37 @@ export function App() {
               />
             ) : filteredItems.length === 0 ? (
               <div className="empty-state">
-                <h3>{t.noResultsTitle}</h3>
-                <p>{t.noResultsSub}</p>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => setShowAddModal(true)}
-                >
-                  <Plus size={16} />
-                  <span>{t.addVideoBtn}</span>
-                </button>
+                {searchQuery.trim() ? (
+                  <>
+                    <div className="empty-state-policy-badge">
+                      <ShieldCheck size={15} />
+                      <span>{t.sunniBadge}</span>
+                    </div>
+                    <h3>{t.islamicSearchOnlyTitle}</h3>
+                    <p>{t.islamicSearchOnlySub}</p>
+                    <button
+                      type="button"
+                      id="btn-clear-blocked-search"
+                      className="btn btn-primary"
+                      onClick={() => setSearchQuery('')}
+                    >
+                      <span>{t.clearSearchBtn}</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <h3>{t.noResultsTitle}</h3>
+                    <p>{t.noResultsSub}</p>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => setShowAddModal(true)}
+                    >
+                      <Plus size={16} />
+                      <span>{t.addVideoBtn}</span>
+                    </button>
+                  </>
+                )}
               </div>
             ) : activeSection === 'scholars' && !searchQuery.trim() ? (
               (() => {

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Search,
   Plus,
@@ -47,7 +47,9 @@ export function Header({
   onSignOut,
 }) {
   const [scholarsOpen, setScholarsOpen] = useState(false);
+  const [alignEnd, setAlignEnd] = useState(false);
   const scholarsMenuRef = useRef(null);
+  const submenuRef = useRef(null);
 
   useEffect(() => {
     if (!scholarsOpen) return;
@@ -59,12 +61,25 @@ export function Header({
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') setScholarsOpen(false);
     };
-    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('pointerdown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
+  }, [scholarsOpen]);
+
+  useLayoutEffect(() => {
+    if (!scholarsOpen) {
+      setAlignEnd(false);
+      return;
+    }
+    if (window.innerWidth > 768 && submenuRef.current) {
+      const rect = submenuRef.current.getBoundingClientRect();
+      if (rect.left < 12 || rect.right > window.innerWidth - 12) {
+        setAlignEnd(true);
+      }
+    }
   }, [scholarsOpen]);
 
   const navItems = [
@@ -129,7 +144,8 @@ export function Header({
 
                     {scholarsOpen && (
                       <div
-                        className="scholars-submenu header-submenu"
+                        ref={submenuRef}
+                        className={`scholars-submenu header-submenu ${alignEnd ? 'align-end' : ''}`}
                         role="menu"
                         aria-label={t.sectionScholars}
                       >

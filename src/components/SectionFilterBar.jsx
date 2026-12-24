@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { VolumeX, Heart, BookOpen, ChevronDown, Check, Plus } from 'lucide-react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { VolumeX, Heart, BookOpen, ChevronDown, Check, Plus, X } from 'lucide-react';
 import { SCHOLARS } from '../data/globalChannels';
 
 export function SectionFilterBar({
@@ -21,7 +21,9 @@ export function SectionFilterBar({
   kidsLockEnabled,
 }) {
   const [scholarsOpen, setScholarsOpen] = useState(false);
+  const [alignEnd, setAlignEnd] = useState(false);
   const scholarDropdownRef = useRef(null);
+  const submenuRef = useRef(null);
 
   useEffect(() => {
     if (!scholarsOpen) return;
@@ -33,11 +35,33 @@ export function SectionFilterBar({
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') setScholarsOpen(false);
     };
-    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('pointerdown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [scholarsOpen]);
+
+  useLayoutEffect(() => {
+    if (!scholarsOpen) {
+      setAlignEnd(false);
+      return;
+    }
+    if (window.innerWidth > 768 && submenuRef.current) {
+      const rect = submenuRef.current.getBoundingClientRect();
+      if (rect.left < 12 || rect.right > window.innerWidth - 12) {
+        setAlignEnd(true);
+      }
+    }
+  }, [scholarsOpen]);
+
+  useEffect(() => {
+    if (!scholarsOpen || window.innerWidth > 768) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
     };
   }, [scholarsOpen]);
 
@@ -126,55 +150,73 @@ export function SectionFilterBar({
               </button>
 
               {scholarsOpen && (
-                <div
-                  className="scholars-submenu filter-submenu"
-                  role="menu"
-                  aria-label={t.sectionScholars}
-                >
-                  <div className="scholars-submenu-header">
-                    <span>{t.chooseScholar}</span>
-                    <span className="scholars-submenu-count">{scholars.length}</span>
+                <>
+                  <div
+                    className="scholars-sheet-backdrop"
+                    onClick={() => setScholarsOpen(false)}
+                    aria-hidden="true"
+                  />
+                  <div
+                    ref={submenuRef}
+                    className={`scholars-submenu filter-submenu ${alignEnd ? 'align-end' : ''}`}
+                    role="menu"
+                    aria-label={t.sectionScholars}
+                  >
+                    <div className="scholars-submenu-header">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span>{t.chooseScholar}</span>
+                        <span className="scholars-submenu-count">{scholars.length}</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="scholars-submenu-close"
+                        onClick={() => setScholarsOpen(false)}
+                        aria-label="Close"
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+                    <div className="scholars-submenu-list">
+                      {scholars.map((sch) => {
+                        const isSelected =
+                          activeSection === 'scholars' && activeSubSection === sch.id;
+                        return (
+                          <button
+                            key={sch.id}
+                            type="button"
+                            role="menuitem"
+                            id={`filter-sub-${sch.id}`}
+                            className={`scholars-submenu-item ${isSelected ? 'active' : ''}`}
+                            onClick={() => {
+                              onSelectScholar(sch.id, false);
+                              setScholarsOpen(false);
+                            }}
+                          >
+                            <span className="scholar-item-dot" />
+                            <span className="scholar-item-name">
+                              {lang === 'ar' ? sch.ar : sch.en}
+                            </span>
+                            {isSelected && <Check size={14} className="scholar-item-check" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="scholars-submenu-footer">
+                      <button
+                        type="button"
+                        id="btn-filter-add-scholar"
+                        className="scholars-add-trigger"
+                        onClick={() => {
+                          setScholarsOpen(false);
+                          onOpenAddScholar?.();
+                        }}
+                      >
+                        <Plus size={15} />
+                        <span>{t.addScholarBtn}</span>
+                      </button>
+                    </div>
                   </div>
-                  <div className="scholars-submenu-list">
-                    {scholars.map((sch) => {
-                      const isSelected =
-                        activeSection === 'scholars' && activeSubSection === sch.id;
-                      return (
-                        <button
-                          key={sch.id}
-                          type="button"
-                          role="menuitem"
-                          id={`filter-sub-${sch.id}`}
-                          className={`scholars-submenu-item ${isSelected ? 'active' : ''}`}
-                          onClick={() => {
-                            onSelectScholar(sch.id, false);
-                            setScholarsOpen(false);
-                          }}
-                        >
-                          <span className="scholar-item-dot" />
-                          <span className="scholar-item-name">
-                            {lang === 'ar' ? sch.ar : sch.en}
-                          </span>
-                          {isSelected && <Check size={14} className="scholar-item-check" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="scholars-submenu-footer">
-                    <button
-                      type="button"
-                      id="btn-filter-add-scholar"
-                      className="scholars-add-trigger"
-                      onClick={() => {
-                        setScholarsOpen(false);
-                        onOpenAddScholar?.();
-                      }}
-                    >
-                      <Plus size={15} />
-                      <span>{t.addScholarBtn}</span>
-                    </button>
-                  </div>
-                </div>
+                </>
               )}
             </div>
           )}

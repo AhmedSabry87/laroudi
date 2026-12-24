@@ -56,22 +56,256 @@ let globalRefreshState = {
 };
 
 // ==================== AHL AL-SUNNAH & CONTENT SAFETY GUARDS ====================
-const NON_SUNNI_BLOCKLIST = [
-  'لطمية', 'لطميات', 'حسينية', 'حسينيات', 'الرادود', 'رادود', 'باسم الكربلائي',
-  'ملا باسم', 'عمار النقشواني', 'ياسر الحبيب', 'الشيرازي', 'السيستاني', 'الخميني',
-  'الخامنئي', 'الحوزة العلمية', 'الحوزة', 'المرجعية', 'اثنا عشرية', 'الاثني عشرية',
-  'تطبير', 'موكب عزاء', 'عزاء محرم', 'يا حسين لطم', 'عاشوراء لطم', 'فدك الفضائية',
-  'قناة الأنوار', 'قناة الكربلاء', 'قناة فدك', 'قناة أهل البيت', 'الشيعية', 'الشيعي',
-  'الشيعة', 'مجلس عزاء', 'زيارة عاشوراء', 'دعاء كميل', 'دعاء الندبة', 'مهدي المنتظر الشيعي',
-  'المعصومين الأربعة عشر', 'الأئمة الاثني عشر', 'العتبة الحسينية', 'العتبة العباسية',
-  'العتبة العلوية', 'النجف الأشرف', 'قم المقدسة', 'معمم', 'سيد صباح شبر', 'كمال الحيدري',
-  'أحمد الوائلي', 'مرتضى القزويني', 'محمد باقر الفالي', 'حيدر المولى',
-  'shia', 'shiite', 'latmiya', 'latmiyat', 'husayniyya', 'hussainiya', 'hussainiyya',
-  'noha', 'majlis ashura', 'ammar nakshawani', 'bassem karbalaei', 'basim karbalaei',
-  'sistani', 'shirazi', 'khamenei', 'khomeini', 'yasser al habib', 'ahlulbayt tv',
-  'imam hussein tv', 'fadak tv', 'twelver', 'matam', 'azadari', 'ziyarat ashura',
-  'dua kumayl', 'hawza', 'ayatollah', 'marja', 'qom', 'karbala tv',
+function normalizeArabic(str = '') {
+  return String(str)
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/ؤ/g, 'و')
+    .replace(/ئ/g, 'ي')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function normalizeForGuard(str = '') {
+  const clean = normalizeArabic(str)
+    .replace(/[^\p{L}\p{N}\sﷺ]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return clean ? ` ${clean} ` : ' ';
+}
+
+function escapeRegExp(str = '') {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildEnglishWordRegex(terms) {
+  const pattern = terms
+    .map((t) => escapeRegExp(t.toLowerCase()))
+    .sort((a, b) => b.length - a.length)
+    .join('|');
+  return new RegExp(`(?<![a-z0-9])(?:${pattern})(?![a-z0-9])`, 'i');
+}
+
+function buildNormalizedPhraseRegex(terms) {
+  const normalized = [...new Set(terms.map((t) => normalizeArabic(t)).filter(Boolean))];
+  const pattern = normalized
+    .sort((a, b) => b.length - a.length)
+    .map((t) => escapeRegExp(t))
+    .join('|');
+  return new RegExp(`\\s(?:${pattern})\\s`);
+}
+
+function hasNormalizedPhrase(paddedText, phrase) {
+  const norm = normalizeArabic(phrase);
+  if (!norm) return false;
+  return paddedText.includes(` ${norm} `);
+}
+
+const NON_SUNNI_AR_TERMS = [
+  // Sect names & terms
+  'شيعه', 'شيعي', 'شيعيه', 'الشيعه', 'الشيعي', 'الشيعيه', 'التشيع', 'متشيع',
+  'رافضه', 'رافضي', 'الرافضه', 'اثنا عشريه', 'الاثني عشريه', 'جعفري', 'جعفريه',
+  'المذهب الجعفري', 'اماميه', 'الاماميه', 'اسماعيليه', 'زيديه', 'نصيريه',
+  'بهائيه', 'احمديه', 'قاديانيه', 'القرانيين',
+  // Rituals & sectarian doctrines (safe: no bare عاشوراء, علي, الحسين, فاطمه, اهل البيت)
+  'لطميه', 'لطميات', 'حسينيه', 'حسينيات', 'رادود', 'الرادود', 'تطبير',
+  'موكب عزاء', 'عزاء محرم', 'عزاء الحسين', 'مجلس عزاء', 'مجلس حسيني', 'ماتم',
+  'مواكب الحسين', 'لطم عاشوراء', 'عزاء عاشوراء', 'يا حسين لطم', 'زياره عاشوراء',
+  'دعاء كميل', 'دعاء الندبه', 'دعاء التوسل', 'دعاء العهد', 'مقتل الحسين',
+  'العتبه الحسينيه', 'العتبه العباسيه', 'العتبه العلويه', 'العتبه الرضويه',
+  'العتبه الكاظميه', 'المعصومين الاربعه عشر', 'الائمه الاثني عشر',
+  'المهدي المنتظر الشيعي', 'الحوزه العلميه', 'حوزه النجف', 'حوزه قم',
+  'المرجعيه', 'مرجع شيعي', 'المرجع الديني', 'ايه الله', 'سماحه السيد',
+  'الاسلام المحمدي الاصيل', 'حجه الاسلام', 'معمم', 'معممين',
+  'ولايه الفقيه', 'الولي الفقيه', 'اربعينيه الحسين', 'زياره الاربعين',
+  'يا علي مدد', 'يا مهدي ادركنا', 'كسر الضلع', 'مظلوميه الزهراء', 'عيد الغدير',
+  // Figures & sectarian / Iranian channels
+  'باسم الكربلائي', 'ملا باسم', 'عمار النقشواني', 'ياسر الحبيب', 'الشيرازي', 'شيرازي',
+  'السيستاني', 'سيستاني', 'الخميني', 'خميني', 'الخامنئي', 'خامنئي', 'خامنائي',
+  'حسن نصر الله', 'نصرالله', 'حزب الله', 'نعيم قاسم', 'الحوثي', 'الحوثيين', 'حوثي',
+  'الحشد الشعبي', 'مقتدي الصدر', 'كمال الحيدري', 'السيد الحيدري', 'احمد الوائلي',
+  'الوائلي', 'مرتضي القزويني', 'القزويني', 'عبدالحميد المهاجر', 'محمد باقر الفالي',
+  'الفالي', 'صباح شبر', 'حيدر المولي', 'حيدر الموسوي', 'منير الخباز', 'علي الكوراني',
+  'الكوراني', 'جعفر الابراهيمي', 'حسين الفهيد', 'حسن اللهياري', 'اللهياري',
+  'امير القريشي', 'القريشي', 'كاظم الحائري', 'محمد حسين فضل الله',
+  'عدنان ابراهيم', 'حسن فرحان المالكي', 'احمد القبانجي',
+  'فدك الفضائيه', 'قناه فدك', 'قناه الانوار', 'قناه كربلاء', 'قناه الكربلاء',
+  'قناه اهل البيت', 'قناه الكوثر', 'قناه العالم', 'قناه المنار', 'قناه الميادين',
+  'قناه العهد', 'قناه الغدير', 'قناه النجباء', 'قناه الفرات', 'قناه الولايه',
+  'قناه المعارف', 'قناه الصراط', 'قناه الامام الحسين', 'قناه الشعائر', 'قناه العقيله',
+  // Iran / sectarian phrases
+  'قم المقدسه', 'مشهد المقدسه', 'الحرس الثوري', 'فيلق القدس', 'قاسم سليماني',
+  'الجمهوريه الاسلاميه الايرانيه', 'نظام الملالي', 'ملالي ايران', 'الثوره الايرانيه',
 ];
+
+const NON_SUNNI_EN_TERMS = [
+  'shia', 'shiite', "shi'a", "shi'ite", 'shias', 'iran', 'iranian', 'tehran',
+  'qom', 'karbala', 'najaf', 'mashhad', 'latmiya', 'latmiyat', 'husayniyya',
+  'hussainiya', 'hussainiyya', 'noha', 'majlis ashura', 'ammar nakshawani',
+  'nakshawani', 'bassem karbalaei', 'basim karbalaei', 'sistani', 'shirazi',
+  'khamenei', 'khomeini', 'nasrallah', 'hezbollah', 'hizbollah', 'houthi',
+  'houthis', 'yasser al habib', 'qazwini', 'modarresi', 'fadlallah',
+  'ahlulbayt tv', 'imam hussein tv', 'fadak tv', 'al-manar', 'al manar',
+  'al-mayadeen', 'al mayadeen', 'press tv', 'al-alam', 'twelver',
+  'ithna ashari', 'jafari', 'matam', 'tatbir', 'azadari', 'ziyarat ashura',
+  'dua kumayl', 'dua nudba', 'hawza', 'ayatollah', 'marja',
+  'wilayat al-faqih', 'irgc', 'soleimani', 'rafida', 'rafidi', 'ahmadiyya',
+  'qadiani', 'bahai', 'ismaili', 'alawite', 'zaydi', 'adnan ibrahim',
+];
+
+const IRAN_GEO_AR_REGEX =
+  /(?:^|\s)(?:(?:ال)?ايران(?:ي|يه|يين|يات|يون)?|(?:ال)?(?:طهران|كربلاء?|كربلائي|نجف|نجفي|اصفهان))(?=\s|$)/;
+const NON_SUNNI_AR_REGEX = buildNormalizedPhraseRegex(NON_SUNNI_AR_TERMS);
+const NON_SUNNI_EN_REGEX = buildEnglishWordRegex(NON_SUNNI_EN_TERMS);
+
+const NEGATED_MUSIC_PHRASES = [
+  'بدون موسيقي', 'بلا موسيقي', 'من غير موسيقي', 'دون موسيقي',
+  'بدون ايقاع', 'بلا ايقاع', 'بدون معازف',
+  'no music', 'without music', 'music free', 'music-free',
+];
+
+const SECULAR_ENTERTAINMENT_AR_TERMS = [
+  // Movies / TV / Cinema
+  'فيلم', 'افلام', 'مسلسل', 'مسلسلات', 'مسرحيه', 'مسرحيات', 'سينما', 'السبكي',
+  'روتانا سينما', 'تريلر', 'برومو', 'نتفلكس', 'نتفليكس', 'شاهد vip', 'واتش ات',
+  'ايجي بست', 'ماي سيما', 'كوميديا', 'كوميدي', 'كوميديه', 'ستاند اب', 'اسكتش',
+  'تيك توك', 'تيكتوك', 'مقلب', 'مقالب', 'فلوج', 'فلوغ', 'رياكت',
+  'بطوله', 'اخراج', 'تاليف', 'سيناريست', 'ممثل', 'ممثله', 'مخرج', 'فنان', 'الفنان', 'فنانه',
+  // Songs / Music / Dance
+  'اغنيه', 'اغاني', 'مهرجان', 'مهرجانات', 'فيديو كليب', 'كليب', 'البوم',
+  'كلمات اغنيه', 'توزيع موسيقي', 'موسيقي تصويريه', 'الحان', 'ملحن', 'مطرب',
+  'مطربه', 'مغني', 'مغنيه', 'تراب', 'راب', 'رقص', 'راقصه', 'حفله غنائيه',
+  'حفل غنائي', 'مزيكا', 'ميلودي', 'روتانا موسيقي', 'عالم الفن', 'نجوم اف ام',
+  'كاريوكي', 'ريمكس', 'دي جي', 'دبكه', 'طرب', 'شيلات',
+  // Sports / Gaming
+  'مباراه', 'ملخص مباراه', 'اهداف مباراه', 'كوره', 'كره القدم', 'الدوري الانجليزي',
+  'الدوري الاسباني', 'الدوري المصري', 'دوري ابطال', 'الاهلي والزمالك', 'فيفا',
+  'ببجي', 'فورتنايت', 'ماين كرافت', 'فري فاير', 'جيمينج', 'بلايستيشن', 'مصارعه',
+  // Famous secular movie/artist names
+  'عوكل', 'عكل', 'حاحا وتفاحه', 'سهر الليالي', 'اللمبي', 'بوحه', 'مرجان احمد مرجان',
+  'عسل اسود', 'الناظر', 'فول الصين العظيم', 'غبي منه فيه', 'عمرو دياب', 'تامر حسني',
+  'محمد رمضان', 'ويجز', 'شاكوش', 'حمو بيكا', 'عمر كمال', 'شيرين عبد الوهاب',
+  'اليسا', 'نانسي عجرم', 'هيفاء وهبي', 'كاظم الساهر', 'ام كلثوم', 'عبد الحليم حافظ',
+  'فريد الاطرش', 'محمد عبده', 'ماجد المهندس', 'عادل امام', 'احمد حلمي', 'محمد هنيدي',
+  'محمد سعد', 'كريم عبد العزيز', 'احمد عز', 'احمد السقا', 'رامز جلال',
+];
+
+const SECULAR_ENTERTAINMENT_EN_TERMS = [
+  'movie', 'movies', 'full movie', 'film', 'films', 'cinema', 'trailer', 'teaser',
+  'netflix', 'bollywood', 'hollywood', 'kdrama', 'anime', 'tv series', 'sitcom',
+  'comedy', 'stand up', 'standup', 'song', 'songs', 'music video', 'official video',
+  'official audio', 'lyrics', 'lyric video', 'vevo', 'album', 'remix', 'dj',
+  'hip hop', 'hiphop', 'rap', 'pop music', 'pop singer', 'singer', 'actor',
+  'actress', 'rapper', 'musician', 'rock', 'concert', 'karaoke', 'dance', 'dancing',
+  'tiktok', 'prank', 'pranks', 'vlog', 'gameplay', 'gaming', 'pubg', 'fortnite',
+  'minecraft', 'fifa', 'football match', 'soccer', 'highlights', 'wwe', 'ufc',
+  'soundtrack', 'ost', 'watch it',
+];
+
+const SECULAR_AR_REGEX = buildNormalizedPhraseRegex(SECULAR_ENTERTAINMENT_AR_TERMS);
+const SECULAR_EN_REGEX = buildEnglishWordRegex(SECULAR_ENTERTAINMENT_EN_TERMS);
+
+const SAFE_NON_SECULAR_FILM_PHRASES = [
+  'فيلم كرتون', 'فيلم كارتون', 'فيلم رسوم متحركه', 'فيلم وثايقي', 'فيلم اسلامي',
+  'animated film', 'documentary film', 'islamic film',
+];
+
+const ISLAMIC_TOPIC_AR_SIGNALS = [
+  'اسلام', 'اسلامي', 'اسلاميه', 'الاسلام', 'الاسلامي', 'الاسلاميه',
+  'المسلم', 'المسلمه', 'المسلمين', 'المسلمات', 'للمسلمين', 'للمسلمات',
+  'مسلم', 'مسلمه', 'قران', 'القران', 'قراني', 'قرانيه', 'القرانيه', 'مصحف', 'المصحف', 'تلاوه',
+  'تلاوات', 'سوره', 'تفسير', 'تجويد', 'تحفيظ', 'تدبر', 'الحديث', 'احاديث', 'البخاري',
+  'صحيح مسلم', 'رياض الصالحين', 'الاربعين النوويه', 'السنه النبويه', 'اهل السنه',
+  'السلف الصالح', 'سيره', 'السيره', 'الرسول', 'النبي', 'رسول الله', 'صلي الله عليه وسلم',
+  'الصحابه', 'الصحابيات', 'امهات المؤمنين', 'الخلفاء الراشدين', 'قصص الانبياء',
+  'قصص القران', 'الانبياء', 'غزوه', 'غزوات', 'الهجره النبويه', 'الاسراء والمعراج',
+  'ابو بكر الصديق', 'عمر بن الخطاب', 'عثمان بن عفان', 'علي بن ابي طالب',
+  'خالد بن الوليد', 'صلاح الدين', 'الاندلس', 'المسجد الاقصي', 'الحضاره الاسلاميه',
+  'التاريخ الاسلامي', 'عقيده', 'العقيده', 'التوحيد', 'اسماء الله الحسني', 'فقه', 'الفقه',
+  'فتوي', 'فتاوي', 'الفتاوي', 'شريعه', 'الشريعه', 'شرعي', 'شرعيه', 'حلال', 'حرام',
+  'ابن تيميه', 'ابن القيم', 'ابن كثير', 'النووي', 'الذهبي', 'ابن حجر', 'الامام احمد',
+  'الشافعي', 'ابو حنيفه', 'الامام مالك', 'صلاه', 'الصلاه', 'الوضوء', 'الطهاره',
+  'الزكاه', 'الصدقه', 'الصيام', 'صيام', 'رمضان', 'ليله القدر', 'الاعتكاف', 'الحج',
+  'العمره', 'الكعبه', 'مكه المكرمه', 'المدينه المنوره', 'الحرم المكي', 'الحرم النبوي',
+  'يوم عرفه', 'صيام عاشوراء', 'عيد الفطر', 'عيد الاضحي', 'خطبه', 'خطب', 'المنبر',
+  'مسجد', 'المسجد', 'الاذان', 'قيام الليل', 'التراويح', 'التهجد', 'الخشوع', 'الدعاء',
+  'دعاء', 'ادعيه', 'اذكار', 'الاذكار', 'الاستغفار', 'التسبيح', 'الرقيه', 'الرقيه الشرعيه',
+  'الاستخاره', 'توبه', 'التوبه', 'الايمان', 'ايمانيه', 'الاحسان', 'التقوي', 'تزكيه',
+  'التزكيه', 'رقائق', 'موعظه', 'مواعظ', 'دعوه', 'دعوي', 'دعويه', 'الدعوه', 'داعيه',
+  'للداعيه', 'درس ديني', 'دروس دينيه', 'محاضره', 'محاضرات', 'مجلس علم', 'طلب العلم',
+  'طالب علم', 'شرح كتاب', 'سلسله دروس', 'دوره شرعيه', 'اكاديميه زاد', 'زاد المعاد', 'الجنه',
+  'البرزخ', 'عذاب القبر', 'اشراط الساعه', 'علامات الساعه', 'يوم القيامه', 'الملائكه',
+  'التوكل', 'الاخلاص', 'بر الوالدين', 'صله الرحم', 'الاخلاق الاسلاميه', 'الحجاب',
+  'النقاب', 'الاسره المسلمه', 'التربيه الاسلاميه', 'فقه المراه', 'المراه المسلمه',
+  'بدون موسيقي', 'انشوده', 'اناشيد', 'المصحف المعلم', 'الشيخ', 'شيخ', 'للشيخ', 'فضيله الشيخ',
+  'العلامه', 'المفتي', 'الامام', 'الداعيه', 'القارئ', 'للقارئ', 'دار الافتاء', 'الازهر',
+  'هيئه كبار العلماء', 'اذاعه القران', 'قناه المجد', 'قناه الرحمه', 'قناه الناس',
+  'قناه الندي', 'قناه الحكمه', 'قناه الرساله', 'قناه اقرا', 'قناه زاد', 'قناه القران',
+  'اسرتنا', 'عمر وهناء', 'نور كيدز', 'يقين كيدز', 'بودكاست وعي', 'منهاج النبوه',
+  'صدقه جاريه', 'دعا الي الله', 'حب الله ورسوله', 'اللهم', 'سيدنا', 'عليه السلام',
+  'رضي الله عنه', 'رحمه الله', 'سبحان الله', 'الحمد لله', 'استغفر الله',
+];
+
+const ISLAMIC_TOPIC_EN_SIGNALS = [
+  'islam', 'islamic', 'muslim', 'muslims', 'quran', "qur'an", 'koran', 'surah',
+  'sura', 'ayah', 'ayat', 'tafsir', 'tafseer', 'tajweed', 'hifz', 'recitation',
+  'qari', 'hadith', 'hadeeth', 'sunnah', 'sunni', 'bukhari', 'sahih', 'seerah',
+  'sirah', 'prophet', 'prophets', 'sahaba', 'sahabah', 'companions', 'fiqh',
+  'aqeedah', 'aqidah', 'tawheed', 'tawhid', 'shariah', 'sharia', 'halal', 'haram',
+  'fatwa', 'fatwas', 'khutbah', 'khutba', 'jummah', 'jumuah', 'salah', 'salat',
+  'namaz', 'wudu', 'zakat', 'zakah', 'sadaqah', 'sawm', 'ramadan', 'ramadhan',
+  'hajj', 'umrah', 'kaaba', 'makkah', 'mecca', 'madinah', 'medina', 'masjid',
+  'mosque', 'adhan', 'azan', 'dua', 'duaa', 'adhkar', 'azkar', 'dhikr', 'zikr',
+  'istighfar', 'ruqyah', 'tawbah', 'taubah', 'iman', 'emaan', 'taqwa', 'ihsan',
+  'dawah', 'jannah', 'jahannam', 'akhirah', 'qiyamah', 'barzakh', 'hijab',
+  'nasheed', 'nasheeds', 'sheikh', 'shaykh', 'mufti', 'imam', 'ustadh', 'ustadha',
+  'maulana', 'allah', 'bismillah', 'alhamdulillah', 'subhanallah', 'astaghfirullah',
+  'inshallah', 'yaqeen', 'bayyinah', 'mercifulservant', 'onepath', 'islamqa',
+  'zad academy', 'noorkids', 'noor kids', 'one4kids', 'omar & hana', 'omar and hana',
+  'muslim kids', 'almaghrib', 'qalam', 'no music', 'vocals only',
+];
+
+const KNOWN_SUNNI_SCHOLARS_AR_SIGNALS = [
+  'الشعراوي', 'ابن باز', 'ابن عثيمين', 'العثيمين', 'الالباني', 'الفوزان',
+  'عثمان الخميس', 'بدر المشاري', 'عمر عبد الكافي', 'سعيد الكملي', 'سمير مصطفي',
+  'امجد سمير', 'حازم شومان', 'امير منير', 'الحويني', 'محمد حسان', 'محمد حسين يعقوب',
+  'مصطفي العدوي', 'محمد الغليظ', 'ايمن عبد الرحيم', 'هاله سمير', 'مصطفي حسني',
+  'نبيل العوضي', 'طارق السويدان', 'راغب السرجاني', 'اياد قنيبي', 'علاء حامد',
+  'فهد الكندري', 'نايف الصحفي', 'منصور السالمي', 'خالد الراشد', 'ياسر ممدوح',
+  'عبد الله رشدي', 'محمد العريفي', 'عائض القرني', 'صالح المغامسي', 'عبد الرزاق البدر',
+  'سليمان الرحيلي', 'الشنقيطي', 'وجدي غنيم', 'محمود المصري', 'ابراهيم الدويش',
+  'مشاري الخراز', 'عبد المحسن الاحمد', 'ياسر الدوسري', 'مشاري العفاسي', 'العفاسي',
+  'المنشاوي', 'الحصري', 'عبد الباسط عبد الصمد', 'ماهر المعيقلي', 'فارس عباد',
+  'اسلام صبحي', 'احمد العجمي', 'سعد الغامدي', 'ناصر القطامي', 'ادريس ابكر',
+  'هزاع البلوشي', 'خالد الجليل', 'محمد اللحيدان', 'محمد ايوب', 'علي جابر',
+  'السديس', 'الشريم', 'بندر بليله', 'عبد الله الجهني', 'هيثم الدخين', 'رعد الكردي',
+  'احمد النفيس', 'عمر القزابري', 'العيون الكوشي', 'محمد رفعت', 'مصطفي اسماعيل',
+  'محمود علي البنا', 'محمد الطبلاوي', 'ايمن سويد', 'النابلسي', 'عبد الحميد كشك',
+  'كشك', 'محمد الغزالي', 'عبد الرحمن ذاكر', 'خالد السبت', 'سعد الشثري',
+  'وليد السعيدان', 'عزيز فرحان العنزي', 'وحيد عبد السلام بالي',
+];
+
+const KNOWN_SUNNI_SCHOLARS_EN_SIGNALS = [
+  'mufti menk', 'nouman ali khan', 'omar suleiman', 'assim al hakeem',
+  'haifaa younis', 'yasir qadhi', 'bilal philips', 'zakir naik', 'hamza yusuf',
+  'yasmin mogahed', 'fatima barkatulla', 'alafasy', 'mishary', 'dosari',
+  'sudais', 'minshawi', 'husary', 'muaiqly', 'shuraim', 'othman al-khamis',
+];
+
+const ISLAMIC_TOPIC_AR_REGEX = buildNormalizedPhraseRegex(ISLAMIC_TOPIC_AR_SIGNALS);
+const ISLAMIC_TOPIC_EN_REGEX = buildEnglishWordRegex(ISLAMIC_TOPIC_EN_SIGNALS);
+const SCHOLARS_AR_REGEX = buildNormalizedPhraseRegex(KNOWN_SUNNI_SCHOLARS_AR_SIGNALS);
+const SCHOLARS_EN_REGEX = buildEnglishWordRegex(KNOWN_SUNNI_SCHOLARS_EN_SIGNALS);
+
+const QUERY_STOPWORDS = new Set([
+  'في', 'من', 'عن', 'علي', 'الي', 'مع', 'او', 'هل', 'ما', 'لا', 'ان', 'انت',
+  'انا', 'هو', 'هي', 'هم', 'هذا', 'هذه', 'التي', 'الذي', 'كان', 'كيف', 'ماذا',
+  'لماذا', 'the', 'and', 'for', 'of', 'in', 'to', 'on', 'is', 'are', 'how',
+  'what', 'why', 'with',
+]);
 
 const ADULT_ONLY_KEYWORDS = [
   'الطلاق', 'العلاقة الزوجية', 'شبهات', 'الإلحاد', 'مناظرة', 'الزنا', 'الحدود',
@@ -100,12 +334,113 @@ const MUSIC_CONTAINING_KEYWORDS = [
   'piano', 'guitar', 'violin', 'beats', 'remix',
 ];
 
-function isStrictlySunniContent(title = '', channel = '') {
-  const text = `${title} ${channel}`.toLowerCase();
-  for (const term of NON_SUNNI_BLOCKLIST) {
-    if (text.includes(term.toLowerCase())) return false;
+function stripNegatedMusic(paddedText) {
+  let cleaned = paddedText;
+  for (const phrase of NEGATED_MUSIC_PHRASES) {
+    cleaned = cleaned.replaceAll(` ${normalizeArabic(phrase)} `, ' ');
   }
+  return cleaned;
+}
+
+function isStrictlySunniContent(title = '', channel = '') {
+  const rawCombined = `${title} ${channel}`;
+  const padded = normalizeForGuard(rawCombined);
+  if (NON_SUNNI_AR_REGEX.test(padded)) return false;
+  if (IRAN_GEO_AR_REGEX.test(padded)) return false;
+  if (NON_SUNNI_EN_REGEX.test(rawCombined)) return false;
   return true;
+}
+
+function isNotSecularEntertainment(title = '', channel = '') {
+  const rawCombined = `${title} ${channel}`;
+  let padded = stripNegatedMusic(normalizeForGuard(rawCombined));
+  for (const phrase of SAFE_NON_SECULAR_FILM_PHRASES) {
+    padded = padded.replaceAll(` ${normalizeArabic(phrase)} `, ' ');
+  }
+  if (SECULAR_AR_REGEX.test(padded)) return false;
+  if (SECULAR_EN_REGEX.test(padded)) return false;
+  return true;
+}
+
+function hasIslamicTopicSignal(title = '', channelOrDesc = '') {
+  const rawCombined = `${title} ${channelOrDesc}`;
+  if (rawCombined.includes('ﷺ')) return true;
+  const padded = normalizeForGuard(rawCombined);
+  if (ISLAMIC_TOPIC_AR_REGEX.test(padded)) return true;
+  if (ISLAMIC_TOPIC_EN_REGEX.test(rawCombined)) return true;
+  return false;
+}
+
+function isVerifiedIslamicItem(
+  title = '',
+  channelName = '',
+  channelId = '',
+  trustedChannelIds = null,
+  dynamicScholarTerms = null
+) {
+  if (!isStrictlySunniContent(title, channelName)) return false;
+  if (!isNotSecularEntertainment(title, channelName)) return false;
+  if (channelId && trustedChannelIds && trustedChannelIds.has(channelId)) return true;
+  if (hasIslamicTopicSignal(title, channelName)) return true;
+
+  const rawCombined = `${title} ${channelName}`;
+  const padded = normalizeForGuard(rawCombined);
+  if (SCHOLARS_AR_REGEX.test(padded)) return true;
+  if (SCHOLARS_EN_REGEX.test(rawCombined)) return true;
+  if (dynamicScholarTerms && dynamicScholarTerms.length > 0) {
+    for (const term of dynamicScholarTerms) {
+      if (term && hasNormalizedPhrase(padded, term)) return true;
+    }
+  }
+  return false;
+}
+
+function stemArabicToken(token) {
+  let t = token;
+  if (t.length >= 4 && t.startsWith('ال')) t = t.slice(2);
+  else if (t.length >= 5 && /^[وبلف]ال/.test(t)) t = t.slice(3);
+  else if (t.length >= 4 && /^[وبلف]/.test(t)) {
+    const stripped = t.slice(1);
+    if (stripped.length >= 3) t = stripped;
+  }
+  return t;
+}
+
+function matchesUserQueryTokens(title = '', channelName = '', q = '') {
+  const cleanQ = normalizeForGuard(q).trim();
+  if (!cleanQ) return true;
+
+  const hayPadded = normalizeForGuard(`${title} ${channelName}`);
+  const hayTokens = hayPadded.trim().split(' ').filter(Boolean);
+  const hayTokenSet = new Set(hayTokens);
+  const hayStemSet = new Set(hayTokens.map((tk) => stemArabicToken(tk)));
+
+  const qTokens = cleanQ.split(' ').filter(Boolean);
+  const sigTokens = qTokens.filter((tk) => tk.length >= 2 && !QUERY_STOPWORDS.has(tk));
+
+  if (sigTokens.length === 0) {
+    return hayPadded.includes(` ${cleanQ} `);
+  }
+
+  let matchedCount = 0;
+  for (const tk of sigTokens) {
+    const stem = stemArabicToken(tk);
+    if (hayTokenSet.has(tk) || hayStemSet.has(stem) || hayTokenSet.has(stem)) {
+      matchedCount += 1;
+    }
+  }
+
+  const required = sigTokens.length <= 2 ? sigTokens.length : Math.max(2, Math.ceil(sigTokens.length * 0.65));
+  return matchedCount >= required;
+}
+
+function evaluateSearchQuery(q = '') {
+  const trimmed = String(q || '').trim();
+  if (!trimmed) return { allowed: true };
+  if (!isStrictlySunniContent(trimmed, '') || !isNotSecularEntertainment(trimmed, '')) {
+    return { allowed: false, reason: 'islamic_sunni_only' };
+  }
+  return { allowed: true };
 }
 
 function isMusicFreeItem(title = '', channel = '', defaultMusicFree = true) {
@@ -584,9 +919,15 @@ async function fetchYouTubePlaylistSearch(
   targetSection,
   targetSubSection,
   musicFreeOnly = false,
-  force = false
+  force = false,
+  guardOpts = {}
 ) {
-  const cacheKey = `plsearch::${queryStr}::${targetSection}::${targetSubSection}::${musicFreeOnly}`;
+  const {
+    trustedChannelIds = null,
+    dynamicScholarTerms = null,
+    skipIslamicTopicCheck = false,
+  } = guardOpts;
+  const cacheKey = `v2::plsearch::${queryStr}::${targetSection}::${targetSubSection}::${musicFreeOnly}::${skipIslamicTopicCheck}`;
   const cached = searchCache.get(cacheKey);
   const ttl = force ? MIN_FORCE_COOLDOWN_MS : REFRESH_INTERVAL_MS;
   if (cached && Date.now() - cached.fetchedAt < ttl) {
@@ -616,7 +957,18 @@ async function fetchYouTubePlaylistSearch(
     const rawPlaylists = extractYouTubePlaylistsFromData(data, 20);
 
     const mapped = rawPlaylists
-      .filter((pl) => isStrictlySunniContent(pl.title, pl.channelName))
+      .filter((pl) =>
+        skipIslamicTopicCheck
+          ? isStrictlySunniContent(pl.title, pl.channelName) &&
+            isNotSecularEntertainment(pl.title, pl.channelName)
+          : isVerifiedIslamicItem(
+              pl.title,
+              pl.channelName,
+              pl.channelId,
+              trustedChannelIds,
+              dynamicScholarTerms
+            )
+      )
       .map((pl, idx) =>
         mapPlaylistItem(pl, {
           section: targetSection === 'home' ? 'family' : targetSection,
@@ -663,7 +1015,7 @@ async function fetchYouTubeChannelVideos(channelMeta, force = false, maxItems = 
       channelMeta.titleAr || channelMeta.channelTitle || channelMeta.handle || 'YouTube';
 
     const mapped = rawVideos
-      .filter((v) => isStrictlySunniContent(v.title, channelTitle))
+      .filter((v) => isStrictlySunniContent(v.title, channelTitle) && isNotSecularEntertainment(v.title, channelTitle))
       .map((v, idx) => ({
         id: `yt_${v.videoId}`,
         titleAr: v.title,
@@ -699,9 +1051,11 @@ async function fetchYouTubeLiveSearch(
   targetSubSection,
   targetLang = 'all',
   musicFreeOnly = false,
-  force = false
+  force = false,
+  guardOpts = {}
 ) {
-  const cacheKey = `${queryStr}::${targetSection}::${targetSubSection}::${targetLang}::${musicFreeOnly}`;
+  const { userQuery = '', trustedChannelIds = null, dynamicScholarTerms = null } = guardOpts;
+  const cacheKey = `v2::${queryStr}::${userQuery}::${targetSection}::${targetSubSection}::${targetLang}::${musicFreeOnly}`;
   const cached = searchCache.get(cacheKey);
   const ttl = force ? MIN_FORCE_COOLDOWN_MS : REFRESH_INTERVAL_MS;
   if (cached && Date.now() - cached.fetchedAt < ttl) {
@@ -730,7 +1084,20 @@ async function fetchYouTubeLiveSearch(
     const rawVideos = extractYouTubeVideosFromData(data, 26);
 
     const mappedPlaylists = rawPlaylists
-      .filter((pl) => isStrictlySunniContent(pl.title, pl.channelName))
+      .filter((pl) =>
+        isVerifiedIslamicItem(
+          pl.title,
+          pl.channelName,
+          pl.channelId,
+          trustedChannelIds,
+          dynamicScholarTerms
+        )
+      )
+      .filter((pl) =>
+        userQuery && targetSection !== 'scholars'
+          ? matchesUserQueryTokens(pl.title, pl.channelName, userQuery)
+          : true
+      )
       .filter((pl) =>
         targetSection === 'kids' ? isKidsAppropriate(pl.title, pl.channelName, false) : true
       )
@@ -751,7 +1118,20 @@ async function fetchYouTubeLiveSearch(
       );
 
     const mappedVideos = rawVideos
-      .filter((v) => isStrictlySunniContent(v.title, v.channelName))
+      .filter((v) =>
+        isVerifiedIslamicItem(
+          v.title,
+          v.channelName,
+          v.channelId,
+          trustedChannelIds,
+          dynamicScholarTerms
+        )
+      )
+      .filter((v) =>
+        userQuery && targetSection !== 'scholars'
+          ? matchesUserQueryTokens(v.title, v.channelName, userQuery)
+          : true
+      )
       .filter((v) => {
         if (targetSection === 'kids') {
           return isKidsAppropriate(v.title, v.channelName, false);
@@ -804,7 +1184,14 @@ async function fetchYouTubeLiveSearch(
   }
 }
 
-async function fetchScholarFeed(sch, page = 1, q = '', musicFreeOnly = false, force = false) {
+async function fetchScholarFeed(
+  sch,
+  page = 1,
+  q = '',
+  musicFreeOnly = false,
+  force = false,
+  guardOpts = {}
+) {
   const officialChannels = Array.isArray(sch.officialChannels) ? sch.officialChannels : [];
   const officialIds = new Set(officialChannels.map((c) => c.channelId));
   const musicMod = musicFreeOnly ? ' بدون موسيقى' : '';
@@ -846,7 +1233,7 @@ async function fetchScholarFeed(sch, page = 1, q = '', musicFreeOnly = false, fo
     officialChannels.map(async (ch) => {
       const raw = await fetchChannelTabPages(ch.channelId, 'playlists', targetPages, force);
       return raw
-        .filter((pl) => isStrictlySunniContent(pl.title, ch.titleAr))
+        .filter((pl) => isStrictlySunniContent(pl.title, ch.titleAr) && isNotSecularEntertainment(pl.title, ch.titleAr))
         .map((pl, idx) =>
           mapPlaylistItem(pl, {
             section: 'scholars',
@@ -865,7 +1252,7 @@ async function fetchScholarFeed(sch, page = 1, q = '', musicFreeOnly = false, fo
     officialChannels.map(async (ch) => {
       const raw = await fetchChannelTabPages(ch.channelId, 'videos', targetPages, force);
       return raw
-        .filter((v) => isStrictlySunniContent(v.title, ch.titleAr))
+        .filter((v) => isStrictlySunniContent(v.title, ch.titleAr) && isNotSecularEntertainment(v.title, ch.titleAr))
         .map((v, idx) => mapOfficialVideo(v, ch, idx));
     })
   );
@@ -883,8 +1270,14 @@ async function fetchScholarFeed(sch, page = 1, q = '', musicFreeOnly = false, fo
   const [offPlNested, offVidNested, webPlaylistsRaw, webSearchRaw] = await Promise.all([
     officialPlaylistsPromise,
     officialVideosPromise,
-    fetchYouTubePlaylistSearch(playlistQueryStr, 'scholars', sch.id, musicFreeOnly, force),
-    fetchYouTubeLiveSearch(searchQueryStr, 'scholars', sch.id, 'all', musicFreeOnly, force),
+    fetchYouTubePlaylistSearch(playlistQueryStr, 'scholars', sch.id, musicFreeOnly, force, {
+      ...guardOpts,
+      skipIslamicTopicCheck: true,
+    }),
+    fetchYouTubeLiveSearch(searchQueryStr, 'scholars', sch.id, 'all', musicFreeOnly, force, {
+      ...guardOpts,
+      userQuery: '',
+    }),
   ]);
 
   let offPlaylists = offPlNested.flat();
@@ -974,17 +1367,6 @@ async function fetchScholarFeed(sch, page = 1, q = '', musicFreeOnly = false, fo
     deduped.push(item);
   }
   return deduped;
-}
-
-function normalizeArabic(str = '') {
-  return String(str)
-    .toLowerCase()
-    .replace(/[\u064B-\u065F\u0670]/g, '')
-    .replace(/[أإآ]/g, 'ا')
-    .replace(/ى/g, 'ي')
-    .replace(/ة/g, 'ه')
-    .replace(/\s+/g, ' ')
-    .trim();
 }
 
 function parseSubscriberCount(str = '') {
@@ -1109,7 +1491,12 @@ async function searchYouTubeScholarChannels(queryStr) {
           if (avatar.startsWith('//')) avatar = `https:${avatar}`;
           if (!avatar.startsWith('https://')) avatar = '';
 
-          if (title && isStrictlySunniContent(title, desc)) {
+          if (
+            title &&
+            isStrictlySunniContent(title, desc) &&
+            isNotSecularEntertainment(title, desc) &&
+            hasIslamicTopicSignal(title, desc)
+          ) {
             raw.push({
               channelId: cid,
               title: title.slice(0, 140),
@@ -1566,6 +1953,40 @@ app.get('/api/discover', async (req, res) => {
     const page = Math.max(1, Math.min(50, Number(req.query.page) || 1));
     const force = req.query.force === '1';
 
+    if (q && !evaluateSearchQuery(q).allowed) {
+      return res.json({
+        items: [],
+        page,
+        hasMore: false,
+        blocked: true,
+        blockReason: 'islamic_sunni_only',
+        channelsCount: GLOBAL_ISLAMIC_CHANNELS.length,
+        lastUpdatedAt: globalRefreshState.lastUpdatedAt,
+        nextUpdateAt: globalRefreshState.nextUpdateAt,
+        refreshIntervalSeconds: REFRESH_INTERVAL_MS / 1000,
+      });
+    }
+
+    const allScholars = await getAllScholars();
+    const trustedChannelIds = new Set();
+    const dynamicScholarTerms = [];
+    for (const ch of GLOBAL_ISLAMIC_CHANNELS) {
+      if (ch.channelId) trustedChannelIds.add(ch.channelId);
+    }
+    for (const s of allScholars) {
+      for (const ch of s.officialChannels || []) {
+        if (ch.channelId) trustedChannelIds.add(ch.channelId);
+      }
+      for (const term of s.match || []) {
+        if (term) dynamicScholarTerms.push(term);
+      }
+    }
+    const guardOpts = {
+      userQuery: q,
+      trustedChannelIds,
+      dynamicScholarTerms,
+    };
+
     // 1. Live verified Sunni channels matching current section/subSection/lang/musicFree
     const matchingChannels = GLOBAL_ISLAMIC_CHANNELS.filter((ch) => {
       if (kidsOnly && ch.section !== 'kids') return false;
@@ -1611,13 +2032,19 @@ app.get('/api/discover', async (req, res) => {
     let hasMoreSearch = false;
 
     if (section === 'scholars') {
-      const allScholars = await getAllScholars();
       const list = subSection === 'all' ? allScholars : allScholars.filter((x) => x.id === subSection);
       if (list.length === 1) {
-        searchItems = await fetchScholarFeed(list[0], page, q, musicFreeOnly, force);
+        searchItems = await fetchScholarFeed(list[0], page, q, musicFreeOnly, force, guardOpts);
       } else {
         const sch = list.length ? list[(page - 1) % list.length] : allScholars[0];
-        searchItems = await fetchScholarFeed(sch, Math.ceil(page / Math.max(1, list.length)), q, musicFreeOnly, force);
+        searchItems = await fetchScholarFeed(
+          sch,
+          Math.ceil(page / Math.max(1, list.length)),
+          q,
+          musicFreeOnly,
+          force,
+          guardOpts
+        );
       }
       hasMoreSearch = page < 15;
     } else if (q) {
@@ -1657,7 +2084,8 @@ app.get('/api/discover', async (req, res) => {
         subSection,
         lang,
         musicFreeOnly,
-        force
+        force,
+        guardOpts
       );
       hasMoreSearch = page < 8 && searchItems.length >= 6;
     } else {
@@ -1696,16 +2124,16 @@ app.get('/api/discover', async (req, res) => {
         selectedPreset.subSection,
         lang,
         musicFreeOnly,
-        force
+        force,
+        { ...guardOpts, userQuery: '' }
       );
       hasMoreSearch = page < 25;
     }
 
-    const filteredChannelVideos = q
+    const qNorm = normalizeArabic(q);
+    const filteredChannelVideos = qNorm
       ? interleavedChannels.filter((item) =>
-          `${item.titleAr} ${item.titleEn} ${item.scholarOrChannel}`
-            .toLowerCase()
-            .includes(q.toLowerCase())
+          normalizeArabic(`${item.titleAr} ${item.titleEn} ${item.scholarOrChannel}`).includes(qNorm)
         )
       : interleavedChannels;
 
@@ -1797,6 +2225,16 @@ app.post('/api/resolve-url', verifyBearerUser, async (req, res) => {
     // Graceful fallback
   }
 
+  if (
+    (title || author) &&
+    (!isStrictlySunniContent(title, author) || !isNotSecularEntertainment(title, author))
+  ) {
+    return res.status(400).json({
+      error:
+        'عذراً، منصة نُور مخصصة للمحتوى الإسلامي على منهج أهل السنة والجماعة فقط ولا تقبل الأفلام أو الأغاني أو المحتوى المخالف.',
+    });
+  }
+
   return res.json({
     platform: parsed.platform,
     externalId: parsed.externalId,
@@ -1813,6 +2251,15 @@ app.post('/api/channels/resolve', verifyBearerUser, async (req, res) => {
     if (!info) {
       return res.status(400).json({
         error: 'تعذر العثور على القناة. أدخل رابط قناة YouTube أو معرفها مثل @halasamir أو @AlmajdKids.',
+      });
+    }
+    if (
+      !isStrictlySunniContent(info.channelTitle, info.channelHandle) ||
+      !isNotSecularEntertainment(info.channelTitle, info.channelHandle)
+    ) {
+      return res.status(400).json({
+        error:
+          'عذراً، منصة نُور مخصصة للمحتوى الإسلامي على منهج أهل السنة والجماعة فقط ولا تقبل الأفلام أو الأغاني أو المحتوى المخالف.',
       });
     }
     return res.json(info);
@@ -2230,7 +2677,7 @@ app.get('/api/playlist/:playlistId', async (req, res) => {
     }
 
     const items = episodes
-      .filter((ep) => isStrictlySunniContent(ep.title, ep.channel))
+      .filter((ep) => isStrictlySunniContent(ep.title, ep.channel) && isNotSecularEntertainment(ep.title, ep.channel))
       .map((ep, idx) => ({
         id: `yt_${ep.videoId}`,
         platform: 'youtube',
@@ -2288,6 +2735,10 @@ app.get('/api/scholars/search', async (req, res) => {
   const q = String(req.query.q || '').trim();
   if (q.length < 2 || q.length > 100) {
     return res.status(400).json({ error: 'Scholar name must be between 2 and 100 characters' });
+  }
+
+  if (!evaluateSearchQuery(q).allowed) {
+    return res.json({ query: q, alreadyExists: null, channels: [], blocked: true });
   }
 
   try {
@@ -2350,7 +2801,7 @@ app.post('/api/scholars', verifyBearerUser, async (req, res) => {
   if (!/^UC[a-zA-Z0-9_-]{20,30}$/.test(channelId)) {
     return res.status(400).json({ error: 'معرّف قناة YouTube غير صالح.' });
   }
-  if (!isStrictlySunniContent(name, channelTitle)) {
+  if (!isStrictlySunniContent(name, channelTitle) || !isNotSecularEntertainment(name, channelTitle)) {
     return res.status(400).json({ error: 'لا يمكن إضافة هذه القناة وفق سياسة المحتوى.' });
   }
 
