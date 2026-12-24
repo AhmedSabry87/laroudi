@@ -17,6 +17,7 @@ export function MediaCard({
   item,
   t,
   lang,
+  scholars,
   isFavorite,
   isLiked,
   likesCount = 0,
@@ -112,7 +113,7 @@ export function MediaCard({
       <div className="card-body">
         <div className="card-tags">
           <span className="tiny-tag">{getSectionLabel(item.section, t)}</span>
-          <span className="tiny-tag sub">{getSubSectionLabel(item.subSection, t)}</span>
+          <span className="tiny-tag sub">{getSubSectionLabel(item.subSection, t, scholars)}</span>
           {item.isPlaylist && (
             <span className="tiny-tag playlist-tag">
               <ListVideo size={11} />

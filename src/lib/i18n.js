@@ -32,6 +32,24 @@ export const TRANSLATIONS = {
     loadingPlaylist: 'جاري تحميل حلقات السلسلة...',
     prevEpisode: 'السابقة',
     nextEpisode: 'التالية',
+    addScholarBtn: 'إضافة شيخ غير موجود',
+    addScholarModalTitle: 'إضافة شيخ جديد لقائمة المشايخ',
+    addScholarModalSub: 'اكتب اسم الشيخ وسيتم البحث تلقائياً عن صفحته الرسمية على YouTube للموافقة وإضافته للقائمة.',
+    scholarNameLabel: 'اسم الشيخ',
+    scholarNamePlaceholder: 'مثال: سعيد الكملي، عمر عبد الكافي، بدر المشاري...',
+    searchingOfficialChannel: 'جاري البحث التلقائي عن الصفحة الرسمية على YouTube...',
+    officialChannelFound: 'الصفحة الرسمية للشيخ على YouTube',
+    verifiedOfficial: 'قناة رسمية موثّقة',
+    previewYoutubePage: 'معاينة الصفحة على YouTube',
+    otherChannelMatches: 'نتائج أخرى على YouTube (يمكنك اختيار القناة المناسبة):',
+    confirmAddScholarPrefix: 'موافق على إضافة الشيخ:',
+    confirmAddScholarSuffix: 'للقائمة',
+    addingScholar: 'جاري الإضافة...',
+    scholarAlreadyExists: 'هذا الشيخ موجود بالفعل في القائمة',
+    openScholarPage: 'فتح صفحة الشيخ الآن',
+    noChannelsFound: 'لم نجد قناة مطابقة لهذا الاسم على YouTube، جرّب كتابة الاسم بشكل أوضح.',
+    myAddedScholarsTitle: 'مشايخ قمت بإضافتهم',
+    removeScholar: 'حذف',
     sortTopLiked: 'الأكثر إعجاباً',
     topLikedRow: 'الأكثر إعجاباً من المجتمع',
     musicFreeBtn: 'بدون موسيقى',
@@ -166,6 +184,24 @@ export const TRANSLATIONS = {
     loadingPlaylist: 'Loading playlist episodes...',
     prevEpisode: 'Previous',
     nextEpisode: 'Next',
+    addScholarBtn: 'Add Missing Scholar',
+    addScholarModalTitle: 'Add a New Scholar',
+    addScholarModalSub: 'Type a scholar name to automatically find their official YouTube channel and add them to the list.',
+    scholarNameLabel: 'Scholar Name',
+    scholarNamePlaceholder: 'e.g. Saeed Al-Kamali, Omar Abdelkafi, Badr Al-Mashari...',
+    searchingOfficialChannel: 'Searching automatically for the official YouTube channel...',
+    officialChannelFound: 'Official YouTube Channel',
+    verifiedOfficial: 'Verified Official',
+    previewYoutubePage: 'Preview on YouTube',
+    otherChannelMatches: 'Other YouTube matches (pick the right channel):',
+    confirmAddScholarPrefix: 'Confirm adding:',
+    confirmAddScholarSuffix: 'to the list',
+    addingScholar: 'Adding...',
+    scholarAlreadyExists: 'This scholar is already in the list',
+    openScholarPage: 'Open Scholar Page',
+    noChannelsFound: 'No matching YouTube channel found. Try typing the name more clearly.',
+    myAddedScholarsTitle: 'Scholars You Added',
+    removeScholar: 'Delete',
     sortTopLiked: 'Top Liked',
     topLikedRow: 'Most Liked by the Community',
     musicFreeBtn: 'Music-Free',
@@ -270,7 +306,7 @@ export const TRANSLATIONS = {
   },
 };
 
-export function getSubSectionLabel(subSection, t) {
+export function getSubSectionLabel(subSection, t, scholarsList = SCHOLARS) {
   const map = {
     boys: t.subBoys,
     girls: t.subGirls,
@@ -278,7 +314,8 @@ export function getSubSectionLabel(subSection, t) {
     women: t.subWomen,
     all: t.subFamilyAll,
   };
-  const sch = SCHOLARS.find((x) => x.id === subSection);
+  const list = Array.isArray(scholarsList) && scholarsList.length ? scholarsList : SCHOLARS;
+  const sch = list.find((x) => x.id === subSection);
   if (sch) return /[\u0600-\u06FF]/.test(t.sectionScholars) ? sch.ar : sch.en;
   return map[subSection] || t.subAll;
 }

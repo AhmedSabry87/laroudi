@@ -45,6 +45,7 @@ export function CinemaPlayerModal({
   relatedItems,
   t,
   lang,
+  scholars,
   isFavorite,
   isLiked,
   likesCount = 0,
@@ -235,7 +236,7 @@ export function CinemaPlayerModal({
               <div className="hero-meta-row" style={{ marginBottom: 8 }}>
                 <span className="meta-chip gold">{getSectionLabel(activeItem.section, t)}</span>
                 <span className="meta-chip emerald">
-                  {getSubSectionLabel(activeItem.subSection, t)}
+                  {getSubSectionLabel(activeItem.subSection, t, scholars)}
                 </span>
                 {activeItem.isOfficialChannel && (
                   <span className="meta-chip emerald">
@@ -435,7 +436,7 @@ export function CinemaPlayerModal({
                                 <h4>{relTitle}</h4>
                                 <span>
                                   {rel.scholarOrChannel || 'YouTube'} •{' '}
-                                  {getSubSectionLabel(rel.subSection, t)}
+                                  {getSubSectionLabel(rel.subSection, t, scholars)}
                                 </span>
                               </div>
                             </button>
@@ -474,7 +475,7 @@ export function CinemaPlayerModal({
                             <h4>{relTitle}</h4>
                             <span>
                               {rel.scholarOrChannel || 'YouTube'} •{' '}
-                              {getSubSectionLabel(rel.subSection, t)}
+                              {getSubSectionLabel(rel.subSection, t, scholars)}
                             </span>
                           </div>
                         </button>

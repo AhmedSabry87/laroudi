@@ -1,15 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { VolumeX, Heart, BookOpen, ChevronDown, Check } from 'lucide-react';
+import { VolumeX, Heart, BookOpen, ChevronDown, Check, Plus } from 'lucide-react';
 import { SCHOLARS } from '../data/globalChannels';
 
 export function SectionFilterBar({
   t,
   lang,
+  scholars = SCHOLARS,
   activeSection,
   onSelectSection,
   activeSubSection,
   onSelectSubSection,
   onSelectScholar,
+  onOpenAddScholar,
   langFilter,
   onLangFilterChange,
   musicFreeOnly,
@@ -48,7 +50,7 @@ export function SectionFilterBar({
         { id: 'family', label: t.sectionFamily },
       ];
 
-  const activeScholar = SCHOLARS.find((x) => x.id === activeSubSection) || null;
+  const activeScholar = scholars.find((x) => x.id === activeSubSection) || null;
 
   let subTabs = [];
   if (activeSection === 'kids') {
@@ -131,10 +133,10 @@ export function SectionFilterBar({
                 >
                   <div className="scholars-submenu-header">
                     <span>{t.chooseScholar}</span>
-                    <span className="scholars-submenu-count">{SCHOLARS.length}</span>
+                    <span className="scholars-submenu-count">{scholars.length}</span>
                   </div>
                   <div className="scholars-submenu-list">
-                    {SCHOLARS.map((sch) => {
+                    {scholars.map((sch) => {
                       const isSelected =
                         activeSection === 'scholars' && activeSubSection === sch.id;
                       return (
@@ -157,6 +159,20 @@ export function SectionFilterBar({
                         </button>
                       );
                     })}
+                  </div>
+                  <div className="scholars-submenu-footer">
+                    <button
+                      type="button"
+                      id="btn-filter-add-scholar"
+                      className="scholars-add-trigger"
+                      onClick={() => {
+                        setScholarsOpen(false);
+                        onOpenAddScholar?.();
+                      }}
+                    >
+                      <Plus size={15} />
+                      <span>{t.addScholarBtn}</span>
+                    </button>
                   </div>
                 </div>
               )}

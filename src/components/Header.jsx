@@ -25,11 +25,13 @@ import { SCHOLARS } from '../data/globalChannels';
 export function Header({
   t,
   lang,
+  scholars = SCHOLARS,
   onToggleLang,
   activeSection,
   activeSubSection,
   onSelectSection,
   onSelectScholar,
+  onOpenAddScholar,
   searchQuery,
   onSearchChange,
   kidsLockEnabled,
@@ -136,7 +138,7 @@ export function Header({
                           <span className="scholars-submenu-hint">{t.chooseScholar}</span>
                         </div>
                         <div className="scholars-submenu-list">
-                          {SCHOLARS.map((sch) => {
+                          {scholars.map((sch) => {
                             const isSelected =
                               activeSection === 'scholars' && activeSubSection === sch.id;
                             return (
@@ -159,6 +161,20 @@ export function Header({
                               </button>
                             );
                           })}
+                        </div>
+                        <div className="scholars-submenu-footer">
+                          <button
+                            type="button"
+                            id="btn-nav-add-scholar"
+                            className="scholars-add-trigger"
+                            onClick={() => {
+                              setScholarsOpen(false);
+                              onOpenAddScholar?.();
+                            }}
+                          >
+                            <Plus size={15} />
+                            <span>{t.addScholarBtn}</span>
+                          </button>
                         </div>
                       </div>
                     )}

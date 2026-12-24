@@ -43,6 +43,7 @@ import { YouTubeSyncModal } from './components/YouTubeSyncModal';
 import { SearchMotionLoader } from './components/SearchMotionLoader';
 import { MobileNav } from './components/MobileNav';
 import { AboutModal } from './components/AboutModal';
+import { AddScholarModal } from './components/AddScholarModal';
 
 const AUTO_REFRESH_SECONDS = 300; // 5 minutes
 
@@ -53,6 +54,7 @@ export function App() {
 
   const [catalog, setCatalog] = useState([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
+  const [allScholars, setAllScholars] = useState(SCHOLARS);
 
   // Endless live discovery state
   const [discoverItems, setDiscoverItems] = useState([]);
@@ -96,6 +98,7 @@ export function App() {
   const [showParentalModal, setShowParentalModal] = useState(false);
   const [showYouTubeModal, setShowYouTubeModal] = useState(false);
   const [showAboutModal, setShowAboutModal] = useState(false);
+  const [showAddScholarModal, setShowAddScholarModal] = useState(false);
 
   const loadMoreRef = useRef(null);
   const discoverAbortRef = useRef(null);
@@ -148,7 +151,21 @@ export function App() {
         if (active) setCatalogLoading(false);
       }
     }
+    async function loadScholars() {
+      try {
+        const res = await fetch('/api/scholars');
+        if (res.ok) {
+          const data = await res.json();
+          if (active && Array.isArray(data.scholars) && data.scholars.length > 0) {
+            setAllScholars(data.scholars);
+          }
+        }
+      } catch {
+        // Fallback to bundled SCHOLARS
+      }
+    }
     loadInitial();
+    loadScholars();
     fetchCommunityStats();
     return () => {
       active = false;
@@ -515,13 +532,69 @@ export function App() {
   const handleSelectScholar = (scholarId, shouldScroll = false) => {
     if (kidsLockEnabled) return;
     setActiveSection('scholars');
-    setActiveSubSection(scholarId || SCHOLARS[0].id);
+    setActiveSubSection(scholarId || allScholars[0]?.id || SCHOLARS[0].id);
     if (shouldScroll) {
       requestAnimationFrame(() => {
         document
           .getElementById('content-filter-bar')
           ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
+    }
+  };
+
+  const handleSearchScholarChannels = async (q, signal) => {
+    const res = await fetch(`/api/scholars/search?q=${encodeURIComponent(q)}`, { signal });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error || 'Failed to search scholars');
+    return data;
+  };
+
+  const handleConfirmAddScholar = async ({ name, channel }) => {
+    const signedInUser = await ensureSignedIn();
+    if (!signedInUser) {
+      throw new Error(
+        lang === 'ar'
+          ? 'يرجى تسجيل الدخول بحساب Google أولاً لإضافة شيخ جديد للقائمة.'
+          : 'Please sign in with Google first to add a scholar.'
+      );
+    }
+    const idToken = await signedInUser.getIdToken();
+    const res = await fetch('/api/scholars', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({
+        name,
+        channelId: channel.channelId,
+        channelTitle: channel.title,
+        channelHandle: channel.handle || '',
+        avatarUrl: channel.avatar || '',
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error || 'Failed to save scholar');
+    const saved = data.scholar;
+    setAllScholars((prev) => (prev.some((s) => s.id === saved.id) ? prev : [...prev, saved]));
+    setShowAddScholarModal(false);
+    handleSelectScholar(saved.id, true);
+  };
+
+  const handleDeleteCustomScholar = async (scholarId) => {
+    const signedInUser = await ensureSignedIn();
+    if (!signedInUser) return;
+    const idToken = await signedInUser.getIdToken();
+    const res = await fetch(`/api/scholars/${encodeURIComponent(scholarId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${idToken}` },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error || 'Failed to delete scholar');
+    const remaining = allScholars.filter((s) => s.id !== scholarId);
+    setAllScholars(remaining);
+    if (activeSection === 'scholars' && activeSubSection === scholarId) {
+      setActiveSubSection(remaining[0]?.id || 'amgad');
     }
   };
 
@@ -996,10 +1069,13 @@ export function App() {
 
   const currentScopeLabel = useMemo(() => {
     const sec = getSectionLabel(kidsLockEnabled ? 'kids' : activeSection, t);
-    const sub = activeSubSection !== 'all' ? ` • ${getSubSectionLabel(activeSubSection, t)}` : '';
+    const sub =
+      activeSubSection !== 'all'
+        ? ` • ${getSubSectionLabel(activeSubSection, t, allScholars)}`
+        : '';
     const mf = musicFreeOnly ? ` • ${t.musicFreeBtn}` : '';
     return `${sec}${sub}${mf}`;
-  }, [activeSection, activeSubSection, kidsLockEnabled, musicFreeOnly, t]);
+  }, [activeSection, activeSubSection, allScholars, kidsLockEnabled, musicFreeOnly, t]);
 
   const filteredSubscribedVideos = useMemo(() => {
     let list = subscribedVideos;
@@ -1027,6 +1103,7 @@ export function App() {
         item={item}
         t={t}
         lang={lang}
+        scholars={allScholars}
         isFavorite={favoriteIds.has(mediaId)}
         isLiked={userLikedKeys.has(vKey)}
         likesCount={likesMap[vKey] || item.likesCount || 0}
@@ -1062,11 +1139,13 @@ export function App() {
       <Header
         t={t}
         lang={lang}
+        scholars={allScholars}
         onToggleLang={handleToggleLang}
         activeSection={activeSection}
         activeSubSection={activeSubSection}
         onSelectSection={handleSelectSection}
         onSelectScholar={handleSelectScholar}
+        onOpenAddScholar={() => setShowAddScholarModal(true)}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         kidsLockEnabled={kidsLockEnabled}
@@ -1281,11 +1360,13 @@ export function App() {
             <SectionFilterBar
               t={t}
               lang={lang}
+              scholars={allScholars}
               activeSection={activeSection}
               onSelectSection={handleSelectSection}
               activeSubSection={activeSubSection}
               onSelectSubSection={setActiveSubSection}
               onSelectScholar={handleSelectScholar}
+              onOpenAddScholar={() => setShowAddScholarModal(true)}
               langFilter={langFilter}
               onLangFilterChange={setLangFilter}
               musicFreeOnly={musicFreeOnly}
@@ -1487,6 +1568,7 @@ export function App() {
           relatedItems={relatedItems}
           t={t}
           lang={lang}
+          scholars={allScholars}
           isFavorite={favoriteIds.has(playingItem.mediaId || playingItem.id)}
           isLiked={userLikedKeys.has(getVideoKey(playingItem))}
           likesCount={likesMap[getVideoKey(playingItem)] || playingItem.likesCount || 0}
@@ -1537,6 +1619,20 @@ export function App() {
 
       {showAboutModal && (
         <AboutModal t={t} onClose={() => setShowAboutModal(false)} />
+      )}
+
+      {showAddScholarModal && (
+        <AddScholarModal
+          t={t}
+          lang={lang}
+          user={user}
+          customScholars={allScholars.filter((s) => s.isCustom)}
+          onClose={() => setShowAddScholarModal(false)}
+          onSearchScholars={handleSearchScholarChannels}
+          onConfirmAddScholar={handleConfirmAddScholar}
+          onOpenExistingScholar={(scholarId) => handleSelectScholar(scholarId, true)}
+          onDeleteScholar={handleDeleteCustomScholar}
+        />
       )}
     </div>
   );

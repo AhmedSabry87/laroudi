@@ -42,7 +42,9 @@ const channelVideoCache = new Map();
 const channelTabCache = new Map();
 const playlistItemsCache = new Map();
 const searchCache = new Map();
+const scholarSearchCache = new Map();
 const CHANNEL_TAB_TTL_MS = 15 * 60 * 1000;
+let customScholarsCache = { items: null, fetchedAt: 0 };
 let catalogCache = { items: null, fetchedAt: 0 };
 let catalogInFlight = null;
 let statsCache = { likesMap: null, topLiked: null, fetchedAt: 0 };
@@ -974,6 +976,187 @@ async function fetchScholarFeed(sch, page = 1, q = '', musicFreeOnly = false, fo
   return deduped;
 }
 
+function normalizeArabic(str = '') {
+  return String(str)
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function parseSubscriberCount(str = '') {
+  const clean = String(str).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+  const numMatch = clean.replace(/,/g, '').match(/(\d+(?:\.\d+)?)/);
+  if (!numMatch) return 0;
+  const val = Number(numMatch[1]);
+  if (/مليار|billion|\bB\b/i.test(clean)) return Math.round(val * 1e9);
+  if (/مليون|million|\bM\b/i.test(clean)) return Math.round(val * 1e6);
+  if (/ألف|الف|thousand|\bK\b/i.test(clean)) return Math.round(val * 1e3);
+  return Math.round(val);
+}
+
+function safeDecodeHandle(raw = '') {
+  try {
+    return decodeURIComponent(raw).slice(0, 100);
+  } catch {
+    return String(raw).slice(0, 100);
+  }
+}
+
+function buildScholarMatchTerms(name, channelTitle = '') {
+  const terms = new Set();
+  const addTerm = (t) => {
+    const clean = String(t || '').trim();
+    if (clean.length >= 3) terms.add(clean);
+  };
+  addTerm(name);
+  addTerm(normalizeArabic(name));
+  const stripped = String(name || '')
+    .replace(/^(الشيخ\s+د\.\s*|الشيخ\s+دكتور\s*|الشيخ\s+|فضيلة\s+الشيخ\s+|د\.\s*|دكتور\s+|م\.\s*|المهندس\s+)/i, '')
+    .trim();
+  addTerm(stripped);
+  addTerm(normalizeArabic(stripped));
+  if (channelTitle) {
+    addTerm(channelTitle);
+    addTerm(normalizeArabic(channelTitle));
+  }
+  return [...terms].slice(0, 10);
+}
+
+async function getCustomScholars(force = false) {
+  if (!force && customScholarsCache.items && Date.now() - customScholarsCache.fetchedAt < REFRESH_INTERVAL_MS) {
+    return customScholarsCache.items;
+  }
+  try {
+    const snap = await adminDb.collection('custom_scholars').get();
+    const items = snap.docs
+      .map((doc) => ({ id: doc.id, ...doc.data(), isCustom: true }))
+      .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+    customScholarsCache = { items, fetchedAt: Date.now() };
+    return items;
+  } catch (err) {
+    console.error('Error loading custom scholars:', err?.message || err);
+    return customScholarsCache.items || [];
+  }
+}
+
+async function getAllScholars(force = false) {
+  const custom = await getCustomScholars(force);
+  return [...SCHOLARS, ...custom];
+}
+
+async function searchYouTubeScholarChannels(queryStr) {
+  const cacheKey = normalizeArabic(queryStr);
+  const cached = scholarSearchCache.get(cacheKey);
+  if (cached && Date.now() - cached.fetchedAt < REFRESH_INTERVAL_MS) {
+    return cached.channels;
+  }
+
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 7500);
+    const res = await fetch(
+      `https://www.youtube.com/results?search_query=${encodeURIComponent(
+        queryStr
+      )}&sp=EgIQAg%253D%253D`,
+      {
+        signal: controller.signal,
+        headers: {
+          'User-Agent': YT_USER_AGENT,
+          'Accept-Language': 'ar,en;q=0.9',
+        },
+      }
+    );
+    clearTimeout(timeout);
+    if (!res.ok) return cached?.channels || [];
+
+    const html = await res.text();
+    const data = extractYtInitialData(html);
+    if (!data) return cached?.channels || [];
+
+    const raw = [];
+    const seen = new Set();
+    function walk(node) {
+      if (!node || typeof node !== 'object' || raw.length >= 12) return;
+      if (node.channelRenderer?.channelId) {
+        const c = node.channelRenderer;
+        const cid = c.channelId;
+        if (/^UC[a-zA-Z0-9_-]{20,30}$/.test(cid) && !seen.has(cid)) {
+          seen.add(cid);
+          const title = c.title?.simpleText || c.title?.runs?.[0]?.text || '';
+          const canonicalBaseUrl = c.navigationEndpoint?.browseEndpoint?.canonicalBaseUrl || '';
+          const handle = canonicalBaseUrl.startsWith('/@')
+            ? safeDecodeHandle(canonicalBaseUrl.slice(1))
+            : '';
+          const channelUrl = canonicalBaseUrl
+            ? `https://www.youtube.com${canonicalBaseUrl}`
+            : `https://www.youtube.com/channel/${cid}`;
+          const subsText =
+            c.videoCountText?.simpleText || c.subscriberCountText?.simpleText || '';
+          const subsCount = parseSubscriberCount(subsText);
+          const desc = (c.descriptionSnippet?.runs || [])
+            .map((r) => r.text)
+            .join('')
+            .slice(0, 160);
+          const verified = Boolean(
+            c.ownerBadges?.some((b) => /VERIFIED/i.test(JSON.stringify(b)))
+          );
+          const thumbs = c.thumbnail?.thumbnails || [];
+          let avatar = thumbs[thumbs.length - 1]?.url || thumbs[0]?.url || '';
+          if (avatar.startsWith('//')) avatar = `https:${avatar}`;
+          if (!avatar.startsWith('https://')) avatar = '';
+
+          if (title && isStrictlySunniContent(title, desc)) {
+            raw.push({
+              channelId: cid,
+              title: title.slice(0, 140),
+              handle,
+              channelUrl,
+              subsText: subsText.slice(0, 64),
+              subsCount,
+              desc,
+              verified,
+              avatar: avatar.slice(0, 500),
+            });
+          }
+        }
+        return;
+      }
+      const vals = Array.isArray(node) ? node : Object.values(node);
+      for (const child of vals) {
+        if (raw.length >= 12) break;
+        walk(child);
+      }
+    }
+    walk(data);
+
+    const qNorm = normalizeArabic(queryStr);
+    const ranked = raw
+      .map((ch) => {
+        const titleNorm = normalizeArabic(ch.title);
+        const descMatch = /الرسمية|رسمية|official/i.test(`${ch.title} ${ch.desc}`);
+        const titleMatch = qNorm.length >= 2 && titleNorm.includes(qNorm);
+        const score =
+          (ch.verified ? 1000 : 0) +
+          (descMatch ? 300 : 0) +
+          (titleMatch ? 280 : 0) +
+          Math.log10(Math.max(1, ch.subsCount)) * 45;
+        return { ch, score };
+      })
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 5)
+      .map((x) => x.ch);
+
+    scholarSearchCache.set(cacheKey, { channels: ranked, fetchedAt: Date.now() });
+    return ranked;
+  } catch {
+    return cached?.channels || [];
+  }
+}
+
 async function refreshGlobalChannels(force = false) {
   if (globalRefreshState.refreshing) return;
   globalRefreshState.refreshing = true;
@@ -1428,11 +1611,12 @@ app.get('/api/discover', async (req, res) => {
     let hasMoreSearch = false;
 
     if (section === 'scholars') {
-      const list = subSection === 'all' ? SCHOLARS : SCHOLARS.filter((x) => x.id === subSection);
+      const allScholars = await getAllScholars();
+      const list = subSection === 'all' ? allScholars : allScholars.filter((x) => x.id === subSection);
       if (list.length === 1) {
         searchItems = await fetchScholarFeed(list[0], page, q, musicFreeOnly, force);
       } else {
-        const sch = list.length ? list[(page - 1) % list.length] : SCHOLARS[0];
+        const sch = list.length ? list[(page - 1) % list.length] : allScholars[0];
         searchItems = await fetchScholarFeed(sch, Math.ceil(page / Math.max(1, list.length)), q, musicFreeOnly, force);
       }
       hasMoreSearch = page < 15;
@@ -2084,6 +2268,157 @@ app.get('/api/playlist/:playlistId', async (req, res) => {
     console.error('Playlist fetch error:', err?.message || err);
     if (cached) return res.json(cached.payload);
     return res.status(500).json({ error: 'Failed to load playlist' });
+  }
+});
+
+// ==================== CUSTOM SCHOLARS API ====================
+
+app.get('/api/scholars', async (_req, res) => {
+  try {
+    const scholars = await getAllScholars();
+    res.set('Cache-Control', 'public, max-age=60');
+    return res.json({ scholars });
+  } catch (err) {
+    console.error('Scholars load error:', err?.message || err);
+    return res.json({ scholars: SCHOLARS });
+  }
+});
+
+app.get('/api/scholars/search', async (req, res) => {
+  const q = String(req.query.q || '').trim();
+  if (q.length < 2 || q.length > 100) {
+    return res.status(400).json({ error: 'Scholar name must be between 2 and 100 characters' });
+  }
+
+  try {
+    const allScholars = await getAllScholars();
+    const qNorm = normalizeArabic(q);
+
+    const alreadyExists =
+      allScholars.find((s) => {
+        const arNorm = normalizeArabic(s.ar);
+        const enNorm = normalizeArabic(s.en);
+        if (arNorm === qNorm || enNorm === qNorm) return true;
+        if (qNorm.length >= 4 && (arNorm.includes(qNorm) || enNorm.includes(qNorm))) return true;
+        return (s.match || []).some((m) => {
+          const mNorm = normalizeArabic(m);
+          return mNorm === qNorm || (qNorm.length >= 4 && mNorm.length >= 4 && (mNorm.includes(qNorm) || qNorm.includes(mNorm)));
+        });
+      }) || null;
+
+    let channels = await searchYouTubeScholarChannels(q);
+    if (channels.length === 0 && !q.includes('الشيخ')) {
+      channels = await searchYouTubeScholarChannels(`الشيخ ${q}`);
+    }
+
+    const existingChannelIds = new Set();
+    for (const s of allScholars) {
+      for (const ch of s.officialChannels || []) {
+        if (ch.channelId) existingChannelIds.add(ch.channelId);
+      }
+    }
+
+    const annotated = channels.map((ch) => ({
+      ...ch,
+      alreadyInList: existingChannelIds.has(ch.channelId),
+    }));
+
+    return res.json({
+      query: q,
+      alreadyExists: alreadyExists
+        ? { id: alreadyExists.id, ar: alreadyExists.ar, en: alreadyExists.en }
+        : null,
+      channels: annotated,
+    });
+  } catch (err) {
+    console.error('Scholar search error:', err?.message || err);
+    return res.status(500).json({ error: 'Failed to search YouTube channels' });
+  }
+});
+
+app.post('/api/scholars', verifyBearerUser, async (req, res) => {
+  const name = String(req.body?.name || '').trim().slice(0, 80);
+  const channelId = String(req.body?.channelId || '').trim();
+  const channelTitle = String(req.body?.channelTitle || name).trim().slice(0, 140);
+  const channelHandle = String(req.body?.channelHandle || '').trim().slice(0, 100);
+  const rawAvatar = String(req.body?.avatarUrl || '').trim();
+  const avatarUrl = rawAvatar.startsWith('https://') ? rawAvatar.slice(0, 500) : '';
+
+  if (name.length < 2) {
+    return res.status(400).json({ error: 'يرجى إدخال اسم الشيخ بشكل صحيح.' });
+  }
+  if (!/^UC[a-zA-Z0-9_-]{20,30}$/.test(channelId)) {
+    return res.status(400).json({ error: 'معرّف قناة YouTube غير صالح.' });
+  }
+  if (!isStrictlySunniContent(name, channelTitle)) {
+    return res.status(400).json({ error: 'لا يمكن إضافة هذه القناة وفق سياسة المحتوى.' });
+  }
+
+  try {
+    const allScholars = await getAllScholars(true);
+    const existingByChannel = allScholars.find((s) =>
+      (s.officialChannels || []).some((ch) => ch.channelId === channelId)
+    );
+    if (existingByChannel) {
+      return res.json({ scholar: existingByChannel, alreadyExisted: true });
+    }
+
+    const id = `custom_${channelId.slice(2, 16).toLowerCase()}`;
+    const q = /^(الشيخ|د\.|د\s|م\.)/.test(name) ? name : `الشيخ ${name}`;
+    const scholarDoc = {
+      ar: name,
+      en: name,
+      q,
+      match: buildScholarMatchTerms(name, channelTitle),
+      officialChannels: [
+        {
+          channelId,
+          titleAr: channelTitle || name,
+          titleEn: channelTitle || name,
+          handle: channelHandle,
+          avatarUrl,
+        },
+      ],
+      isCustom: true,
+      createdBy: req.user.uid,
+      createdAt: new Date().toISOString(),
+    };
+
+    await adminDb.collection('custom_scholars').doc(id).set(scholarDoc);
+    customScholarsCache = { items: null, fetchedAt: 0 };
+
+    return res.status(201).json({
+      scholar: { id, ...scholarDoc },
+      alreadyExisted: false,
+    });
+  } catch (err) {
+    console.error('Create custom scholar error:', err?.message || err);
+    return res.status(500).json({ error: 'تعذر حفظ الشيخ الجديد.' });
+  }
+});
+
+app.delete('/api/scholars/:scholarId', verifyBearerUser, async (req, res) => {
+  const scholarId = String(req.params.scholarId || '').trim();
+  if (!/^custom_[a-zA-Z0-9_-]{4,40}$/.test(scholarId)) {
+    return res.status(400).json({ error: 'Invalid scholarId' });
+  }
+
+  try {
+    const ref = adminDb.collection('custom_scholars').doc(scholarId);
+    const snap = await ref.get();
+    if (!snap.exists) {
+      return res.status(404).json({ error: 'Scholar not found' });
+    }
+    if (snap.data()?.createdBy !== req.user.uid) {
+      return res.status(403).json({ error: 'Not allowed to delete this scholar' });
+    }
+
+    await ref.delete();
+    customScholarsCache = { items: null, fetchedAt: 0 };
+    return res.json({ deleted: true, id: scholarId });
+  } catch (err) {
+    console.error('Delete custom scholar error:', err?.message || err);
+    return res.status(500).json({ error: 'Failed to delete scholar' });
   }
 });
 
