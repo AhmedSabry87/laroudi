@@ -388,9 +388,9 @@ button {
   margin: 0 auto;
   padding: 64px 24px 44px;
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: end;
-  gap: 32px;
+  gap: 24px;
 }
 
 .hero-meta-row {

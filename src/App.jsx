@@ -277,12 +277,28 @@ export function App() {
       const signal = !append ? discoverAbortRef.current?.signal : undefined;
 
       try {
+        const categoryQueryMap = {
+          quran: langFilter === 'en' ? 'Quran recitation' : 'تلاوة القرآن الكريم',
+          cartoon: langFilter === 'en' ? 'Islamic cartoon kids' : 'كرتون إسلامي للأطفال',
+          kids_stories: langFilter === 'en' ? 'Islamic stories for kids' : 'قصص الأنبياء للأطفال',
+          programs: langFilter === 'en' ? 'Islamic series program' : 'برنامج إسلامي حلقات',
+          lectures: langFilter === 'en' ? 'Islamic lecture fiqh' : 'محاضرات فقه ودروس',
+          seerah: langFilter === 'en' ? 'Seerah Islamic history' : 'السيرة النبوية والتاريخ الإسلامي',
+          documentaries: langFilter === 'en' ? 'Islamic documentary' : 'وثائقي إسلامي',
+          nasheed: langFilter === 'en' ? 'Islamic nasheed no music' : 'أناشيد إسلامية بدون موسيقى',
+        };
+        const effectiveQ =
+          debouncedSearch ||
+          (activeSection !== 'scholars' && categoryFilter !== 'all'
+            ? categoryQueryMap[categoryFilter] || ''
+            : '');
+
         const params = new URLSearchParams({
           section: kidsLockEnabled ? 'kids' : activeSection,
           subSection: activeSubSection,
           lang: langFilter,
           musicFree: musicFreeOnly ? '1' : '0',
-          q: debouncedSearch,
+          q: effectiveQ,
           page: String(pageNum),
           kidsOnly: kidsLockEnabled ? '1' : '0',
           force: force ? '1' : '0',
@@ -330,6 +346,7 @@ export function App() {
       activeSection,
       activeSubSection,
       langFilter,
+      categoryFilter,
       musicFreeOnly,
       debouncedSearch,
       kidsLockEnabled,

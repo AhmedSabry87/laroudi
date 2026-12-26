@@ -67,61 +67,43 @@ export function SectionFilterBar({
     };
   }, [scholarsOpen]);
 
-  const mainTabs = kidsLockEnabled
-    ? [{ id: 'kids', label: t.sectionKids }]
+  const audienceTabs = kidsLockEnabled
+    ? [
+        { id: 'kids_all', section: 'kids', subSection: 'all', label: t.sectionKids },
+        { id: 'kids_boys', section: 'kids', subSection: 'boys', label: t.subBoys },
+        { id: 'kids_girls', section: 'kids', subSection: 'girls', label: t.subGirls },
+      ]
     : [
-        { id: 'home', label: t.allSections },
-        { id: 'kids', label: t.sectionKids },
-        { id: 'adults', label: t.sectionAdults },
-        { id: 'family', label: t.sectionFamily },
+        { id: 'home_all', section: 'home', subSection: 'all', label: t.allSections },
+        { id: 'family_all', section: 'family', subSection: 'all', label: t.sectionFamily },
+        { id: 'kids_boys', section: 'kids', subSection: 'boys', label: t.subBoys },
+        { id: 'kids_girls', section: 'kids', subSection: 'girls', label: t.subGirls },
+        { id: 'adults_men', section: 'adults', subSection: 'men', label: t.subMen },
+        { id: 'adults_women', section: 'adults', subSection: 'women', label: t.subWomen },
       ];
 
   const activeScholar = scholars.find((x) => x.id === activeSubSection) || null;
 
-  let subTabs = [];
-  if (activeSection === 'kids') {
-    subTabs = [
-      { id: 'all', label: t.subAll },
-      { id: 'boys', label: t.subBoys },
-      { id: 'girls', label: t.subGirls },
-    ];
-  } else if (activeSection === 'adults') {
-    subTabs = [
-      { id: 'all', label: t.subAll },
-      { id: 'men', label: t.subMen },
-      { id: 'women', label: t.subWomen },
-    ];
-  } else if (activeSection === 'scholars') {
-    subTabs = [];
-  } else if (activeSection === 'family') {
-    subTabs = [
-      { id: 'all', label: t.subFamilyAll },
-      { id: 'men', label: t.subMen },
-      { id: 'women', label: t.subWomen },
-      { id: 'boys', label: t.subBoys },
-      { id: 'girls', label: t.subGirls },
-    ];
-  } else {
-    subTabs = [
-      { id: 'all', label: t.subAll },
-      { id: 'boys', label: t.subBoys },
-      { id: 'girls', label: t.subGirls },
-      { id: 'men', label: t.subMen },
-      { id: 'women', label: t.subWomen },
-    ];
-  }
+  const isAudienceActive = (tab) => {
+    if (tab.section === 'home') return activeSection === 'home';
+    if (tab.section === 'family') return activeSection === 'family';
+    return activeSection === tab.section && activeSubSection === tab.subSection;
+  };
 
   return (
     <div id="content-filter-bar" className="filter-bar" role="region" aria-label="Content Filters">
-      <div className="filter-row">
-        <div className="pill-group">
-          {mainTabs.map((tab) => (
+      <div className="filter-row filter-row-scroll">
+        <div className="pill-group pill-group-scroll">
+          {audienceTabs.map((tab) => (
             <button
               key={tab.id}
               type="button"
-              id={`filter-section-${tab.id}`}
-              className={`filter-pill ${activeSection === tab.id ? 'active' : ''}`}
-              onClick={() => onSelectSection(tab.id)}
+              id={`filter-audience-${tab.id}`}
+              className={`filter-pill ${isAudienceActive(tab) ? 'active' : ''}`}
+              onClick={() => {
+                onSelectSection(tab.section);
+                onSelectSubSection(tab.subSection);
+              }}
             >
               {tab.label}
             </button>
@@ -259,24 +241,6 @@ export function SectionFilterBar({
           </select>
         </div>
       </div>
-
-      {subTabs.length > 0 && (
-        <div className="filter-row filter-row-scroll">
-          <div className="pill-group pill-group-scroll">
-            {subTabs.map((sub) => (
-              <button
-                key={sub.id}
-                type="button"
-                id={`filter-sub-${sub.id}`}
-                className={`filter-pill sub ${activeSubSection === sub.id ? 'active' : ''}`}
-                onClick={() => onSelectSubSection(sub.id)}
-              >
-                {sub.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
 
       {onCategoryFilterChange && activeSection !== 'scholars' && (
         <div className="filter-row filter-row-scroll category-strip-row">

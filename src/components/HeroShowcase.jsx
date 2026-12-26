@@ -212,36 +212,6 @@ export function HeroShowcase({
             )}
           </div>
         </div>
-
-        <aside className="audience-panel" aria-label={t.profileSwitcherTitle}>
-          <div className="audience-panel-title">
-            <span>{t.profileSwitcherTitle}</span>
-            {kidsLockEnabled && (
-              <span className="meta-chip emerald" style={{ fontSize: '0.72rem' }}>
-                <ShieldCheck size={13} />
-                {t.kidsModeOn}
-              </span>
-            )}
-          </div>
-          <div className="audience-grid">
-            {profiles.map((prof) => {
-              const Icon = prof.icon;
-              return (
-                <button
-                  key={prof.id}
-                  type="button"
-                  id={`profile-${prof.id}`}
-                  disabled={prof.lockedOut}
-                  className={`audience-tile ${activeProfile === prof.id ? 'active' : ''}`}
-                  onClick={() => onSelectProfile(prof.id)}
-                >
-                  <Icon size={20} />
-                  <span>{prof.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </aside>
       </div>
     </section>
   );
