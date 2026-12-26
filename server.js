@@ -314,11 +314,14 @@ const ADULT_ONLY_KEYWORDS = [
 ];
 
 const KIDS_POSITIVE_KEYWORDS = [
-  'أطفال', 'اطفال', 'للأطفال', 'للاطفال', 'كرتون', 'كارتون', 'رسوم متحركة', 'المصحف المعلم',
-  'ترديد', 'تحفيظ', 'صغار', 'للصغار', 'أولاد', 'بنات', 'براعم', 'المجد للأطفال', 'عمر وهناء',
-  'حكايات', 'قصص الأطفال', 'تعليم الأطفال', 'أسرتنا', 'أميرات', 'بنين وبنات',
-  'kids', 'children', 'cartoon', 'animation', 'animated', 'omar & hana', 'omar and hana',
-  'noor kids', 'muslim kids', 'yaqeen kids', 'one4kids', 'bedtime', 'for kids',
+  'أطفال', 'اطفال', 'للأطفال', 'للاطفال', 'طفل', 'الطفل', 'للطفل', 'طفولة', 'نشء', 'للنشء',
+  'كرتون', 'كارتون', 'رسوم متحركة', 'أنيميشن', 'انيميشن', 'المصحف المعلم', 'ترديد', 'تحفيظ',
+  'صغار', 'للصغار', 'المسلم الصغير', 'أولاد', 'بنات', 'براعم', 'المجد للأطفال', 'عمر وهناء',
+  'حكايات', 'حكاية', 'قصص الأطفال', 'قصص للاطفال', 'تعليم الأطفال', 'تعليم الوضوء',
+  'تعليم الصلاة', 'تعليم الحروف', 'أسرتنا', 'أميرات', 'بنين وبنات', 'آدم ومشمش', 'فوانيس',
+  'kids', 'children', 'child', 'cartoon', 'cartoons', 'animation', 'animated',
+  'omar & hana', 'omar and hana', 'noor kids', 'muslim kids', 'yaqeen kids',
+  'one4kids', 'bedtime', 'for kids', 'little muslim', 'learn quran',
 ];
 
 const MUSIC_EXPLICIT_FREE_KEYWORDS = [
@@ -413,7 +416,8 @@ function matchesUserQueryTokens(title = '', channelName = '', q = '') {
   const hayPadded = normalizeForGuard(`${title} ${channelName}`);
   const hayTokens = hayPadded.trim().split(' ').filter(Boolean);
   const hayTokenSet = new Set(hayTokens);
-  const hayStemSet = new Set(hayTokens.map((tk) => stemArabicToken(tk)));
+  const hayStems = hayTokens.map((tk) => stemArabicToken(tk));
+  const hayStemSet = new Set(hayStems);
 
   const qTokens = cleanQ.split(' ').filter(Boolean);
   const sigTokens = qTokens.filter((tk) => tk.length >= 2 && !QUERY_STOPWORDS.has(tk));
@@ -425,7 +429,13 @@ function matchesUserQueryTokens(title = '', channelName = '', q = '') {
   let matchedCount = 0;
   for (const tk of sigTokens) {
     const stem = stemArabicToken(tk);
-    if (hayTokenSet.has(tk) || hayStemSet.has(stem) || hayTokenSet.has(stem)) {
+    const hasExact = hayTokenSet.has(tk) || hayStemSet.has(stem) || hayTokenSet.has(stem);
+    // Allow Arabic derivative forms like فقه -> فقهي / فقهية / فقهيات
+    const hasDerived =
+      !hasExact &&
+      stem.length >= 3 &&
+      hayStems.some((hs) => hs.startsWith(stem) && hs.length - stem.length <= 3);
+    if (hasExact || hasDerived) {
       matchedCount += 1;
     }
   }
@@ -455,13 +465,13 @@ function isMusicFreeItem(title = '', channel = '', defaultMusicFree = true) {
 }
 
 function isKidsAppropriate(title = '', channel = '', isVerifiedKidsChannel = false) {
-  const text = `${title} ${channel}`.toLowerCase();
+  const norm = normalizeArabic(`${title} ${channel}`);
   for (const adultWord of ADULT_ONLY_KEYWORDS) {
-    if (text.includes(adultWord.toLowerCase())) return false;
+    if (norm.includes(normalizeArabic(adultWord))) return false;
   }
   if (isVerifiedKidsChannel) return true;
   for (const kidWord of KIDS_POSITIVE_KEYWORDS) {
-    if (text.includes(kidWord.toLowerCase())) return true;
+    if (norm.includes(normalizeArabic(kidWord))) return true;
   }
   return false;
 }
@@ -1080,8 +1090,8 @@ async function fetchYouTubeLiveSearch(
 
     const html = await res.text();
     const data = extractYtInitialData(html);
-    const rawPlaylists = extractYouTubePlaylistsFromData(data, 8);
-    const rawVideos = extractYouTubeVideosFromData(data, 26);
+    const rawPlaylists = extractYouTubePlaylistsFromData(data, 12);
+    const rawVideos = extractYouTubeVideosFromData(data, 40);
 
     const mappedPlaylists = rawPlaylists
       .filter((pl) =>
@@ -2048,66 +2058,77 @@ app.get('/api/discover', async (req, res) => {
       }
       hasMoreSearch = page < 15;
     } else if (q) {
-      // Build strictly scoped query so Kids filter NEVER brings adult videos, Women filter brings women's content, etc.
+      // Build clean, non-conflicting scoped query so Kids/Adults searches don't over-constrain YouTube
       const isEnQuery = lang === 'en' || (!/[\u0600-\u06FF]/.test(q) && lang !== 'ar');
       let scopeModifier = '';
 
       if (section === 'kids' || kidsOnly) {
         if (subSection === 'girls') {
-          scopeModifier = isEnQuery ? 'for muslim girls kids cartoon' : 'للاطفال للبنات كرتون ترديد';
+          scopeModifier = isEnQuery ? 'muslim kids girls' : 'للاطفال للبنات';
         } else if (subSection === 'boys') {
-          scopeModifier = isEnQuery ? 'for muslim kids boys cartoon' : 'للاطفال اولاد كرتون المصحف المعلم ترديد';
+          scopeModifier = isEnQuery ? 'muslim kids boys' : 'للاطفال';
         } else {
-          scopeModifier = isEnQuery ? 'for muslim kids children' : 'للاطفال ترديد كرتون المصحف المعلم';
+          scopeModifier = isEnQuery ? 'muslim kids' : 'للاطفال';
         }
       } else if (section === 'adults') {
         if (subSection === 'women') {
-          scopeModifier = isEnQuery ? 'for muslim women lecture sunni' : 'للنساء المرأة المسلمة محاضرة';
+          scopeModifier = isEnQuery ? 'muslim women islam' : 'للنساء اسلامي';
         } else if (subSection === 'men') {
-          scopeModifier = isEnQuery ? 'islamic lecture tafsir sunni' : 'محاضرة تفسير اهل السنة';
+          scopeModifier = isEnQuery ? 'islamic lecture sunni' : 'اسلامي اهل السنة';
         } else {
-          scopeModifier = isEnQuery ? 'islamic lecture sunni' : 'محاضرة اسلامية اهل السنة';
+          scopeModifier = isEnQuery ? 'islamic sunni' : 'اسلامي';
         }
       } else if (section === 'family') {
-        scopeModifier = isEnQuery ? 'islamic family sunni' : 'اسلامي للأسرة اهل السنة';
+        scopeModifier = isEnQuery ? 'islamic family' : 'اسلامي';
       } else {
-        scopeModifier = isEnQuery ? 'islam sunni' : 'اسلامي اهل السنة';
+        scopeModifier = isEnQuery ? 'islam' : 'اسلامي';
       }
 
-      const musicModifier = musicFreeOnly ? (isEnQuery ? 'no music vocals only' : 'بدون موسيقى') : '';
-      const pageVariant = page > 1 ? (isEnQuery ? `part ${page}` : `كامل ${page}`) : '';
+      const musicModifier = musicFreeOnly ? (isEnQuery ? 'no music' : 'بدون موسيقى') : '';
+      const pageVariant = page > 1 ? (isEnQuery ? `part ${page}` : `حلقة ${page}`) : '';
       const fullQuery = [q, scopeModifier, musicModifier, pageVariant].filter(Boolean).join(' ');
 
-      searchItems = await fetchYouTubeLiveSearch(
-        fullQuery,
-        section,
-        subSection,
-        lang,
-        musicFreeOnly,
-        force,
-        guardOpts
-      );
-      hasMoreSearch = page < 8 && searchItems.length >= 6;
+      const [ytItems, archiveItems] = await Promise.all([
+        fetchYouTubeLiveSearch(
+          fullQuery,
+          section,
+          subSection,
+          lang,
+          musicFreeOnly,
+          force,
+          guardOpts
+        ),
+        fetchArchiveOrgSearch(q, 'movies', section, subSection, musicFreeOnly, page, guardOpts),
+      ]);
+      searchItems = [...ytItems, ...archiveItems];
+      hasMoreSearch = page < 10 && searchItems.length >= 4;
     } else {
-      // Endless paginated Sunni YouTube preset discovery
-      const presetKey =
-        section === 'kids' && subSection === 'boys'
-          ? 'kids_boys'
-          : section === 'kids' && subSection === 'girls'
-          ? 'kids_girls'
-          : section === 'kids'
-          ? 'kids_boys'
-          : section === 'adults' && subSection === 'men'
-          ? 'adults_men'
-          : section === 'adults' && subSection === 'women'
-          ? 'adults_women'
-          : section === 'adults'
-          ? 'adults_men'
-          : section === 'family'
-          ? 'family_all'
-          : 'home_all';
+      // Endless paginated Sunni YouTube + Archive.org preset discovery
+      let presets;
+      if (section === 'kids' && subSection === 'boys') {
+        presets = YOUTUBE_ENDLESS_PRESETS.kids_boys;
+      } else if (section === 'kids' && subSection === 'girls') {
+        presets = YOUTUBE_ENDLESS_PRESETS.kids_girls;
+      } else if (section === 'kids') {
+        presets = [
+          ...(YOUTUBE_ENDLESS_PRESETS.kids_boys || []),
+          ...(YOUTUBE_ENDLESS_PRESETS.kids_girls || []),
+        ];
+      } else if (section === 'adults' && subSection === 'men') {
+        presets = YOUTUBE_ENDLESS_PRESETS.adults_men;
+      } else if (section === 'adults' && subSection === 'women') {
+        presets = YOUTUBE_ENDLESS_PRESETS.adults_women;
+      } else if (section === 'adults') {
+        presets = [
+          ...(YOUTUBE_ENDLESS_PRESETS.adults_men || []),
+          ...(YOUTUBE_ENDLESS_PRESETS.adults_women || []),
+        ];
+      } else if (section === 'family') {
+        presets = YOUTUBE_ENDLESS_PRESETS.family_all;
+      } else {
+        presets = YOUTUBE_ENDLESS_PRESETS.home_all;
+      }
 
-      const presets = YOUTUBE_ENDLESS_PRESETS[presetKey] || YOUTUBE_ENDLESS_PRESETS.home_all;
       const langPresets = lang === 'all' ? presets : presets.filter((p) => p.language === lang);
       const activePresets = langPresets.length ? langPresets : presets;
 
@@ -2118,15 +2139,27 @@ app.get('/api/discover', async (req, res) => {
           : ' بدون موسيقى'
         : '';
 
-      searchItems = await fetchYouTubeLiveSearch(
-        `${selectedPreset.q}${extraMusic}`,
-        selectedPreset.section,
-        selectedPreset.subSection,
-        lang,
-        musicFreeOnly,
-        force,
-        { ...guardOpts, userQuery: '' }
-      );
+      const [ytItems, archiveItems] = await Promise.all([
+        fetchYouTubeLiveSearch(
+          `${selectedPreset.q}${extraMusic}`,
+          selectedPreset.section,
+          selectedPreset.subSection,
+          lang,
+          musicFreeOnly,
+          force,
+          { ...guardOpts, userQuery: '' }
+        ),
+        fetchArchiveOrgSearch(
+          selectedPreset.q,
+          'movies',
+          selectedPreset.section,
+          selectedPreset.subSection,
+          musicFreeOnly,
+          page,
+          { ...guardOpts, userQuery: '' }
+        ),
+      ]);
+      searchItems = [...ytItems, ...archiveItems];
       hasMoreSearch = page < 25;
     }
 
@@ -2870,6 +2903,347 @@ app.delete('/api/scholars/:scholarId', verifyBearerUser, async (req, res) => {
   } catch (err) {
     console.error('Delete custom scholar error:', err?.message || err);
     return res.status(500).json({ error: 'Failed to delete scholar' });
+  }
+});
+
+// ==================== ARCHIVE.ORG & AD-FREE AUDIO / QURAN APIS ====================
+const archiveSearchCache = new Map();
+const archiveMetaCache = new Map();
+const mp3QuranCache = { ar: null, en: null };
+const AUDIO_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+
+const ISLAMWAY_CURATED_COLLECTIONS = [
+  {
+    id: 'iw_quran_lessons',
+    titleAr: 'دروس وتلاوات القرآن الكريم — طريق الإسلام',
+    titleEn: 'Quran Lessons & Recitations — IslamWay',
+    scholarOrChannel: 'طريق الإسلام (IslamWay)',
+    url: 'https://ar.islamway.net/quran',
+    category: 'quran',
+  },
+  {
+    id: 'iw_fiqh_lessons',
+    titleAr: 'سلاسل الفقه الإسلامي الميسر — طريق الإسلام',
+    titleEn: 'Islamic Fiqh Audio Series — IslamWay',
+    scholarOrChannel: 'طريق الإسلام (IslamWay)',
+    url: 'https://ar.islamway.net/lessons/tag/فقه',
+    category: 'fiqh',
+  },
+  {
+    id: 'iw_seerah_lessons',
+    titleAr: 'السيرة النبوية والقصص — طريق الإسلام',
+    titleEn: 'Seerah & Islamic Stories — IslamWay',
+    scholarOrChannel: 'طريق الإسلام (IslamWay)',
+    url: 'https://ar.islamway.net/lessons/tag/السيرة%20النبوية',
+    category: 'seerah',
+  },
+  {
+    id: 'iw_aqeedah_lessons',
+    titleAr: 'العقيدة والتوحيد — طريق الإسلام',
+    titleEn: 'Aqeedah & Tawheed — IslamWay',
+    scholarOrChannel: 'طريق الإسلام (IslamWay)',
+    url: 'https://ar.islamway.net/lessons/tag/العقيدة',
+    category: 'aqeedah',
+  },
+  {
+    id: 'iw_fatwas',
+    titleAr: 'الفتاوى الشرعية الموثقة — طريق الإسلام',
+    titleEn: 'Verified Fatwas — IslamWay',
+    scholarOrChannel: 'طريق الإسلام (IslamWay)',
+    url: 'https://ar.islamway.net/fatawa',
+    category: 'fatwa',
+  },
+];
+
+async function fetchArchiveOrgSearch(
+  queryStr,
+  mediatype = 'movies',
+  targetSection = 'family',
+  targetSubSection = 'all',
+  musicFreeOnly = false,
+  page = 1,
+  guardOpts = {}
+) {
+  const { userQuery = '', trustedChannelIds = null, dynamicScholarTerms = null } = guardOpts;
+  const cleanQ = String(queryStr || '').trim();
+  if (!cleanQ) return [];
+
+  const rows = mediatype === 'audio' ? 24 : 10;
+  const cacheKey = `arch::${mediatype}::${cleanQ}::${targetSection}::${targetSubSection}::${page}::${musicFreeOnly}`;
+  const cached = archiveSearchCache.get(cacheKey);
+  if (cached && Date.now() - cached.fetchedAt < REFRESH_INTERVAL_MS * 2) {
+    return cached.items;
+  }
+
+  try {
+    const safeQ = cleanQ.replace(/["()]/g, ' ').trim();
+    const archiveQuery = `(${safeQ}) AND mediatype:${mediatype}`;
+    const url =
+      `https://archive.org/advancedsearch.php?q=${encodeURIComponent(archiveQuery)}` +
+      `&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=description&fl[]=downloads` +
+      `&sort[]=downloads+desc&rows=${rows}&page=${Math.max(1, Math.min(20, page))}&output=json`;
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 7000);
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { 'User-Agent': YT_USER_AGENT },
+    });
+    clearTimeout(timeout);
+    if (!res.ok) return cached?.items || [];
+
+    const json = await res.json();
+    const docs = Array.isArray(json?.response?.docs) ? json.response.docs : [];
+
+    const mapped = [];
+    for (let i = 0; i < docs.length; i += 1) {
+      const doc = docs[i];
+      const identifier = String(doc.identifier || '').trim();
+      if (!/^[a-zA-Z0-9._-]{2,120}$/.test(identifier)) continue;
+      const rawTitle = Array.isArray(doc.title) ? doc.title[0] : doc.title;
+      const rawCreator = Array.isArray(doc.creator) ? doc.creator.join('، ') : doc.creator;
+      const title = String(rawTitle || '').trim().slice(0, 175);
+      const creator = String(rawCreator || 'Archive.org').trim().slice(0, 120);
+      if (!title) continue;
+
+      if (!isVerifiedIslamicItem(title, creator, '', trustedChannelIds, dynamicScholarTerms)) {
+        continue;
+      }
+      if (userQuery && targetSection !== 'scholars' && !matchesUserQueryTokens(title, creator, userQuery)) {
+        continue;
+      }
+      if (targetSection === 'kids' && !isKidsAppropriate(title, creator, false)) {
+        continue;
+      }
+
+      const musicFree = isMusicFreeItem(title, creator, true);
+      if (musicFreeOnly && !musicFree) continue;
+
+      const detectedLang = /[\u0600-\u06FF]/.test(title) ? 'ar' : 'en';
+      mapped.push({
+        id: `arch_${mediatype}_${identifier}`,
+        titleAr: title,
+        titleEn: title,
+        descriptionAr: `${creator} — Archive.org (بدون إعلانات)`,
+        descriptionEn: `${creator} — Archive.org (Ad-Free)`,
+        section: targetSection === 'home' ? 'family' : targetSection,
+        subSection:
+          targetSubSection === 'all'
+            ? targetSection === 'kids'
+              ? 'boys'
+              : targetSection === 'adults'
+              ? 'men'
+              : 'all'
+            : targetSubSection,
+        category: mediatype === 'audio' ? 'audio' : 'discover',
+        platform: 'archive',
+        mediatype,
+        externalId: identifier,
+        thumbnailUrl: `https://archive.org/services/img/${encodeURIComponent(identifier)}`,
+        scholarOrChannel: creator,
+        language: detectedLang,
+        durationLabel: mediatype === 'audio' ? 'MP3' : 'بدون إعلانات',
+        musicFree,
+        adFree: true,
+        isPublic: true,
+        isLiveFeed: true,
+        order: 350 + i,
+      });
+    }
+
+    archiveSearchCache.set(cacheKey, { items: mapped, fetchedAt: Date.now() });
+    return mapped;
+  } catch {
+    return cached?.items || [];
+  }
+}
+
+app.get('/api/archive/metadata/:identifier', async (req, res) => {
+  const identifier = String(req.params.identifier || '').trim();
+  if (!/^[a-zA-Z0-9._-]{2,120}$/.test(identifier)) {
+    return res.status(400).json({ error: 'Invalid archive identifier' });
+  }
+
+  const cached = archiveMetaCache.get(identifier);
+  if (cached && Date.now() - cached.fetchedAt < AUDIO_CACHE_TTL_MS) {
+    return res.json(cached.payload);
+  }
+
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    const resp = await fetch(`https://archive.org/metadata/${encodeURIComponent(identifier)}`, {
+      signal: controller.signal,
+      headers: { 'User-Agent': YT_USER_AGENT },
+    });
+    clearTimeout(timeout);
+    if (!resp.ok) return res.status(502).json({ error: 'Failed to load archive metadata' });
+
+    const data = await resp.json();
+    const files = Array.isArray(data?.files) ? data.files : [];
+    const base = `https://archive.org/download/${encodeURIComponent(identifier)}`;
+
+    const videoFiles = [];
+    const audioFiles = [];
+
+    for (const f of files) {
+      const name = String(f?.name || '');
+      if (!name || name.startsWith('.')) continue;
+      const lower = name.toLowerCase();
+      const format = String(f?.format || '');
+      const url = `${base}/${name.split('/').map(encodeURIComponent).join('/')}`;
+      const sizeMb = f?.size ? Math.round((Number(f.size) / (1024 * 1024)) * 10) / 10 : 0;
+      const label = f?.height ? `${f.height}p` : format || lower.split('.').pop().toUpperCase();
+
+      if (lower.endsWith('.mp4') || lower.endsWith('.webm') || lower.endsWith('.m4v')) {
+        videoFiles.push({
+          name,
+          title: String(f?.title || name.replace(/\.[^.]+$/, '')),
+          format,
+          label,
+          height: Number(f?.height) || 0,
+          sizeMb,
+          url,
+        });
+      } else if (lower.endsWith('.mp3') || lower.endsWith('.m4a') || lower.endsWith('.ogg')) {
+        audioFiles.push({
+          name,
+          title: String(f?.title || name.replace(/\.[^.]+$/, '')),
+          format,
+          duration: String(f?.length || ''),
+          sizeMb,
+          url,
+        });
+      }
+    }
+
+    videoFiles.sort((a, b) => (b.height || 0) - (a.height || 0));
+
+    const payload = {
+      identifier,
+      title: String(data?.metadata?.title || identifier),
+      creator: String(data?.metadata?.creator || 'Archive.org'),
+      embedUrl: `https://archive.org/embed/${encodeURIComponent(identifier)}`,
+      videoFiles: videoFiles.slice(0, 12),
+      audioFiles: audioFiles.slice(0, 200),
+    };
+
+    archiveMetaCache.set(identifier, { payload, fetchedAt: Date.now() });
+    res.set('Cache-Control', 'public, max-age=600');
+    return res.json(payload);
+  } catch (err) {
+    console.error('Archive metadata error:', err?.message || err);
+    return res.status(500).json({ error: 'Failed to load archive metadata' });
+  }
+});
+
+app.get('/api/audio/quran/init', async (req, res) => {
+  const lang = req.query.lang === 'en' ? 'eng' : 'ar';
+  const cacheKey = lang === 'eng' ? 'en' : 'ar';
+  const cached = mp3QuranCache[cacheKey];
+  if (cached && Date.now() - cached.fetchedAt < AUDIO_CACHE_TTL_MS * 6) {
+    res.set('Cache-Control', 'public, max-age=3600');
+    return res.json(cached.payload);
+  }
+
+  try {
+    const [recRes, suwRes, radRes] = await Promise.all([
+      fetch(`https://www.mp3quran.net/api/v3/reciters?language=${lang}`),
+      fetch(`https://www.mp3quran.net/api/v3/suwar?language=${lang}`),
+      fetch(`https://www.mp3quran.net/api/v3/radios?language=${lang}`),
+    ]);
+
+    const [recJson, suwJson, radJson] = await Promise.all([
+      recRes.ok ? recRes.json() : { reciters: [] },
+      suwRes.ok ? suwRes.json() : { suwar: [] },
+      radRes.ok ? radRes.json() : { radios: [] },
+    ]);
+
+    const reciters = (recJson.reciters || [])
+      .filter((r) => isStrictlySunniContent(r.name || '', ''))
+      .map((r) => ({
+        id: r.id,
+        name: r.name,
+        letter: r.letter || '',
+        moshaf: (r.moshaf || []).map((m) => ({
+          id: m.id,
+          name: m.name,
+          server: m.server,
+          surahTotal: Number(m.surah_total) || 0,
+          surahList: String(m.surah_list || ''),
+        })),
+      }));
+
+    const payload = {
+      reciters,
+      suwar: (suwJson.suwar || []).map((s) => ({
+        id: s.id,
+        name: s.name,
+        makkia: Boolean(s.makkia),
+      })),
+      radios: (radJson.radios || []).slice(0, 40).map((r) => ({
+        id: r.id,
+        name: r.name,
+        url: r.url,
+      })),
+    };
+
+    mp3QuranCache[cacheKey] = { payload, fetchedAt: Date.now() };
+    res.set('Cache-Control', 'public, max-age=3600');
+    return res.json(payload);
+  } catch (err) {
+    console.error('MP3Quran init error:', err?.message || err);
+    if (cached) return res.json(cached.payload);
+    return res.status(502).json({ error: 'Failed to load MP3Quran catalog' });
+  }
+});
+
+app.get('/api/audio/search', async (req, res) => {
+  const q = String(req.query.q || '').trim();
+  const page = Math.max(1, Math.min(20, Number(req.query.page) || 1));
+
+  if (q && !evaluateSearchQuery(q).allowed) {
+    return res.json({ items: [], islamway: [], blocked: true, hasMore: false });
+  }
+
+  try {
+    const allScholars = await getAllScholars();
+    const dynamicScholarTerms = [];
+    for (const s of allScholars) {
+      for (const term of s.match || []) {
+        if (term) dynamicScholarTerms.push(term);
+      }
+    }
+
+    const effectiveQ = q || 'دروس فقه عقيدة سيرة الشيخ';
+    const items = await fetchArchiveOrgSearch(
+      effectiveQ,
+      'audio',
+      'family',
+      'all',
+      true,
+      page,
+      { userQuery: q, dynamicScholarTerms }
+    );
+
+    const qNorm = normalizeArabic(q);
+    const islamway = qNorm
+      ? ISLAMWAY_CURATED_COLLECTIONS.filter((c) =>
+          normalizeArabic(`${c.titleAr} ${c.titleEn} ${c.category}`).includes(qNorm)
+        )
+      : ISLAMWAY_CURATED_COLLECTIONS;
+
+    res.set('Cache-Control', 'public, max-age=180');
+    return res.json({
+      items,
+      islamway,
+      blocked: false,
+      page,
+      hasMore: items.length >= 6 && page < 10,
+    });
+  } catch (err) {
+    console.error('Audio search error:', err?.message || err);
+    return res.status(500).json({ error: 'Failed to search audio library' });
   }
 });
 

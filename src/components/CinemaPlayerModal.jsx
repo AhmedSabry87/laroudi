@@ -21,6 +21,9 @@ import {
 import { getSectionLabel, getSubSectionLabel } from '../lib/i18n';
 
 function getEmbedSrc(target) {
+  if (target.platform === 'archive') {
+    return `https://archive.org/embed/${encodeURIComponent(target.externalId)}`;
+  }
   if (target.platform === 'dailymotion') {
     return `https://geo.dailymotion.com/player.html?video=${encodeURIComponent(target.externalId)}`;
   }
@@ -31,11 +34,12 @@ function getEmbedSrc(target) {
     hl: 'ar',
     cc_lang_pref: 'ar',
     cc_load_policy: '1',
+    enablejsapi: '1',
   });
   if (target.playlistId) {
     params.set('list', target.playlistId);
   }
-  return `https://www.youtube.com/embed/${encodeURIComponent(
+  return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(
     target.externalId
   )}?${params.toString()}`;
 }
@@ -63,6 +67,15 @@ export function CinemaPlayerModal({
   const [playlistEpisodes, setPlaylistEpisodes] = useState([]);
   const [playlistTitle, setPlaylistTitle] = useState(item?.playlistTitle || item?.titleAr || '');
   const [loadingPlaylist, setLoadingPlaylist] = useState(false);
+  const [archiveFiles, setArchiveFiles] = useState([]);
+  const [selectedArchiveUrl, setSelectedArchiveUrl] = useState('');
+  const [playbackSpeed, setPlaybackSpeed] = useState(1);
+  const [sleepMinutes, setSleepMinutes] = useState(0);
+  const [autoNext, setAutoNext] = useState(true);
+  const [copiedShare, setCopiedShare] = useState(false);
+  const videoRef = React.useRef(null);
+  const iframeRef = React.useRef(null);
+  const playerWrapperRef = React.useRef(null);
 
   useEffect(() => {
     setActiveItem(item);
@@ -220,16 +233,166 @@ export function CinemaPlayerModal({
 
         <div className="player-layout">
           <div className="player-stage">
-            <div className="video-frame-wrapper">
-              <iframe
-                key={`${activeItem.platform}-${activeItem.externalId}-${activeItem.playlistId || ''}`}
-                src={getEmbedSrc(activeItem)}
-                title={title}
-                className="video-iframe"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
-                allowFullScreen
-                referrerPolicy="strict-origin-when-cross-origin"
-              />
+            <div className="video-frame-wrapper" ref={playerWrapperRef}>
+              {activeItem.platform === 'archive' && selectedArchiveUrl ? (
+                <video
+                  ref={videoRef}
+                  key={selectedArchiveUrl}
+                  src={selectedArchiveUrl}
+                  controls
+                  autoPlay
+                  playsInline
+                  className="video-iframe"
+                  onEnded={() => {
+                    if (autoNext && isPlaylistMode && currentEpIndex < playlistEpisodes.length - 1) {
+                      handleNextEp();
+                    }
+                  }}
+                />
+              ) : (
+                <iframe
+                  ref={iframeRef}
+                  key={`${activeItem.platform}-${activeItem.externalId}-${activeItem.playlistId || ''}`}
+                  src={getEmbedSrc(activeItem)}
+                  title={title}
+                  className="video-iframe"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+                  allowFullScreen
+                  referrerPolicy="strict-origin-when-cross-origin"
+                />
+              )}
+            </div>
+
+            <div className="video-pro-controls">
+              <div className="video-pro-group">
+                {activeItem.platform === 'archive' && selectedArchiveUrl && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-secondary video-ctrl-pill"
+                      onClick={() => {
+                        if (videoRef.current) videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 10);
+                      }}
+                    >
+                      -10s
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary video-ctrl-pill"
+                      onClick={() => {
+                        if (videoRef.current) videoRef.current.currentTime += 10;
+                      }}
+                    >
+                      +10s
+                    </button>
+                  </>
+                )}
+
+                <select
+                  className="filter-select video-ctrl-select"
+                  value={playbackSpeed}
+                  onChange={(e) => setPlaybackSpeed(Number(e.target.value))}
+                  aria-label={lang === 'ar' ? 'سرعة التشغيل' : 'Playback speed'}
+                >
+                  {[0.75, 1, 1.25, 1.5, 2].map((sp) => (
+                    <option key={sp} value={sp}>
+                      {sp}x
+                    </option>
+                  ))}
+                </select>
+
+                {activeItem.platform === 'archive' && archiveFiles.length > 0 && (
+                  <select
+                    className="filter-select video-ctrl-select"
+                    value={selectedArchiveUrl}
+                    onChange={(e) => setSelectedArchiveUrl(e.target.value)}
+                    aria-label={lang === 'ar' ? 'الجودة' : 'Quality'}
+                  >
+                    {archiveFiles.map((f, i) => (
+                      <option key={`${f.url}-${i}`} value={f.url}>
+                        {f.label} {f.sizeMb ? `(${f.sizeMb}MB)` : ''}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                <select
+                  className="filter-select video-ctrl-select"
+                  value={sleepMinutes}
+                  onChange={(e) => setSleepMinutes(Number(e.target.value))}
+                  aria-label={lang === 'ar' ? 'مؤقت النوم' : 'Sleep timer'}
+                >
+                  <option value={0}>{lang === 'ar' ? 'مؤقت: إيقاف' : 'Timer: Off'}</option>
+                  <option value={15}>15 {lang === 'ar' ? 'د' : 'min'}</option>
+                  <option value={30}>30 {lang === 'ar' ? 'د' : 'min'}</option>
+                  <option value={60}>60 {lang === 'ar' ? 'د' : 'min'}</option>
+                </select>
+              </div>
+
+              <div className="video-pro-group">
+                {isPlaylistMode && (
+                  <button
+                    type="button"
+                    className={`btn video-ctrl-pill ${autoNext ? 'btn-emerald' : 'btn-secondary'}`}
+                    onClick={() => setAutoNext((v) => !v)}
+                  >
+                    {lang === 'ar' ? 'تشغيل تلقائي' : 'Auto-next'}
+                  </button>
+                )}
+
+                {activeItem.platform === 'archive' && selectedArchiveUrl && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-secondary video-ctrl-pill"
+                      onClick={() => {
+                        if (videoRef.current?.requestPictureInPicture) {
+                          videoRef.current.requestPictureInPicture().catch(() => {});
+                        }
+                      }}
+                    >
+                      PiP
+                    </button>
+                    <a
+                      href={selectedArchiveUrl}
+                      download
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-secondary video-ctrl-pill"
+                    >
+                      {lang === 'ar' ? 'تحميل' : 'Download'}
+                    </a>
+                  </>
+                )}
+
+                <button
+                  type="button"
+                  className="btn btn-secondary video-ctrl-pill"
+                  onClick={() => {
+                    const el = playerWrapperRef.current;
+                    if (el?.requestFullscreen) el.requestFullscreen().catch(() => {});
+                  }}
+                >
+                  {lang === 'ar' ? 'ملء الشاشة' : 'Fullscreen'}
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn-secondary video-ctrl-pill"
+                  onClick={() => {
+                    const shareUrl =
+                      activeItem.platform === 'archive'
+                        ? `https://archive.org/details/${encodeURIComponent(activeItem.externalId)}`
+                        : `https://www.youtube.com/watch?v=${encodeURIComponent(activeItem.externalId)}`;
+                    navigator.clipboard?.writeText(shareUrl).then(() => {
+                      setCopiedShare(true);
+                      setTimeout(() => setCopiedShare(false), 1800);
+                    }).catch(() => {});
+                  }}
+                >
+                  {copiedShare ? (lang === 'ar' ? 'تم النسخ ✓' : 'Copied ✓') : lang === 'ar' ? 'مشاركة' : 'Share'}
+                </button>
+              </div>
             </div>
 
             <div className="player-details">

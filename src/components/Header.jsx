@@ -19,6 +19,7 @@ import {
   BookOpen,
   ChevronDown,
   Check,
+  Headphones,
 } from 'lucide-react';
 import { SCHOLARS } from '../data/globalChannels';
 
@@ -87,6 +88,7 @@ export function Header({
     { id: 'kids', label: t.navKids, icon: Baby, disabled: false },
     { id: 'adults', label: t.navAdults, icon: Users, disabled: kidsLockEnabled },
     { id: 'family', label: t.navFamily, icon: HeartHandshake, disabled: kidsLockEnabled },
+    { id: 'audio', label: t.navAudio, icon: Headphones, disabled: false },
     { id: 'channels', label: t.navChannels, icon: Tv, disabled: false, badge: channelsCount },
     { id: 'library', label: t.navLibrary, icon: Bookmark, disabled: false },
   ];

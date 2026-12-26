@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Play,
   Bookmark,
@@ -10,29 +10,67 @@ import {
   HeartHandshake,
   ShieldCheck,
   Clock,
+  ChevronRight,
+  ChevronLeft,
 } from 'lucide-react';
 import { getSectionLabel, getSubSectionLabel } from '../lib/i18n';
 
 export function HeroShowcase({
   t,
   lang,
-  featuredItem,
+  featuredItems = [],
+  featuredItem = null,
+  isPersonalized = false,
   isFavorite,
+  favoriteIds,
   onPlay,
   onToggleFavorite,
   activeProfile,
   onSelectProfile,
   kidsLockEnabled,
 }) {
-  if (!featuredItem) return null;
+  const slides = useMemo(() => {
+    const list = Array.isArray(featuredItems) && featuredItems.length > 0
+      ? featuredItems
+      : featuredItem
+      ? [featuredItem]
+      : [];
+    return list.slice(0, 6);
+  }, [featuredItems, featuredItem]);
+
+  const [slideIndex, setSlideIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+
+  useEffect(() => {
+    setSlideIndex(0);
+  }, [slides.map((s) => s.id).join('|')]);
+
+  useEffect(() => {
+    if (paused || slides.length <= 1) return;
+    const id = setInterval(() => {
+      setSlideIndex((prev) => (prev + 1) % slides.length);
+    }, 10000);
+    return () => clearInterval(id);
+  }, [paused, slides.length]);
+
+  const currentItem = slides[slideIndex] || slides[0];
+  if (!currentItem) return null;
 
   const isKidsHero = kidsLockEnabled || activeProfile === 'kids_boys' || activeProfile === 'kids_girls';
-  const heroBg = isKidsHero ? '/images/kids-banner.jpg' : '/images/hero-cinema.jpg';
-  const title = lang === 'ar' ? featuredItem.titleAr : featuredItem.titleEn || featuredItem.titleAr;
+  const heroBg =
+    currentItem.thumbnailUrl && !isKidsHero
+      ? currentItem.thumbnailUrl
+      : isKidsHero
+      ? '/images/kids-banner.jpg'
+      : '/images/hero-cinema.jpg';
+  const title = lang === 'ar' ? currentItem.titleAr : currentItem.titleEn || currentItem.titleAr;
   const description =
     lang === 'ar'
-      ? featuredItem.descriptionAr
-      : featuredItem.descriptionEn || featuredItem.descriptionAr;
+      ? currentItem.descriptionAr
+      : currentItem.descriptionEn || currentItem.descriptionAr;
+  const favActive = favoriteIds
+    ? favoriteIds.has(currentItem.mediaId || currentItem.id)
+    : Boolean(isFavorite);
 
   const profiles = [
     { id: 'family', label: t.profileFamily, icon: HeartHandshake, lockedOut: kidsLockEnabled },
@@ -42,28 +80,52 @@ export function HeroShowcase({
     { id: 'adults_women', label: t.profileWomen, icon: Users, lockedOut: kidsLockEnabled },
   ];
 
+  const PrevIcon = lang === 'ar' ? ChevronRight : ChevronLeft;
+  const NextIcon = lang === 'ar' ? ChevronLeft : ChevronRight;
+
   return (
-    <section className="hero-section" aria-label="Featured Content">
-      <img src={heroBg} alt="" className="hero-backdrop" />
+    <section
+      className="hero-section"
+      aria-label="Featured Content"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onTouchStart={() => setPaused(true)}
+      onTouchEnd={() => setPaused(false)}
+    >
+      <img
+        key={currentItem.id}
+        src={heroBg}
+        alt=""
+        className="hero-backdrop hero-fade"
+        onError={(e) => {
+          e.currentTarget.src = isKidsHero ? '/images/kids-banner.jpg' : '/images/hero-cinema.jpg';
+        }}
+      />
       <div className="hero-vignette" />
 
       <div className="hero-content">
         <div>
           <div className="hero-meta-row">
-            <span className="meta-chip gold">{getSectionLabel(featuredItem.section, t)}</span>
+            {isPersonalized && (
+              <span className="meta-chip gold">
+                <Sparkles size={12} />
+                <span>{lang === 'ar' ? 'مقترح لك بناءً على اهتماماتك' : 'Recommended for you'}</span>
+              </span>
+            )}
+            <span className="meta-chip gold">{getSectionLabel(currentItem.section, t)}</span>
             <span className="meta-chip emerald">
-              {getSubSectionLabel(featuredItem.subSection, t)}
+              {getSubSectionLabel(currentItem.subSection, t)}
             </span>
             <span className="meta-chip">
-              {featuredItem.platform === 'dailymotion' ? 'Dailymotion' : 'YouTube'}
+              {currentItem.platform === 'archive' ? 'Archive.org' : 'YouTube'}
             </span>
-            {featuredItem.durationLabel && (
+            {currentItem.durationLabel && (
               <span
                 className="meta-chip"
                 title={lang === 'ar' ? 'مدة الفيديو' : 'Video duration'}
               >
                 <Clock size={12} />
-                <span>{featuredItem.durationLabel}</span>
+                <span>{currentItem.durationLabel}</span>
               </span>
             )}
           </div>
@@ -76,7 +138,7 @@ export function HeroShowcase({
               type="button"
               id="hero-watch-btn"
               className="btn btn-primary"
-              onClick={() => onPlay(featuredItem)}
+              onClick={() => onPlay(currentItem)}
             >
               <Play size={18} fill="currentColor" />
               <span>{t.watchNow}</span>
@@ -86,11 +148,43 @@ export function HeroShowcase({
               type="button"
               id="hero-fav-btn"
               className="btn btn-secondary"
-              onClick={() => onToggleFavorite(featuredItem)}
+              onClick={() => onToggleFavorite(currentItem)}
             >
-              {isFavorite ? <BookmarkCheck size={18} /> : <Bookmark size={18} />}
-              <span>{isFavorite ? t.inMyList : t.addToList}</span>
+              {favActive ? <BookmarkCheck size={18} /> : <Bookmark size={18} />}
+              <span>{favActive ? t.inMyList : t.addToList}</span>
             </button>
+
+            {slides.length > 1 && (
+              <div className="hero-carousel-controls">
+                <button
+                  type="button"
+                  className="hero-arrow-btn"
+                  onClick={() => setSlideIndex((prev) => (prev - 1 + slides.length) % slides.length)}
+                  aria-label="Previous featured"
+                >
+                  <PrevIcon size={18} />
+                </button>
+                <div className="hero-dots">
+                  {slides.map((s, idx) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      className={`hero-dot ${idx === slideIndex ? 'active' : ''}`}
+                      onClick={() => setSlideIndex(idx)}
+                      aria-label={`Slide ${idx + 1}`}
+                    />
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="hero-arrow-btn"
+                  onClick={() => setSlideIndex((prev) => (prev + 1) % slides.length)}
+                  aria-label="Next featured"
+                >
+                  <NextIcon size={18} />
+                </button>
+              </div>
+            )}
           </div>
         </div>
 

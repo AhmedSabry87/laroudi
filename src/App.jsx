@@ -45,6 +45,8 @@ import { SearchMotionLoader } from './components/SearchMotionLoader';
 import { MobileNav } from './components/MobileNav';
 import { AboutModal } from './components/AboutModal';
 import { AddScholarModal } from './components/AddScholarModal';
+import { AudioQuranTab } from './components/AudioQuranTab';
+import { PersistentAudioPlayer } from './components/PersistentAudioPlayer';
 
 const AUTO_REFRESH_SECONDS = 300; // 5 minutes
 
@@ -101,6 +103,20 @@ export function App() {
   const [showYouTubeModal, setShowYouTubeModal] = useState(false);
   const [showAboutModal, setShowAboutModal] = useState(false);
   const [showAddScholarModal, setShowAddScholarModal] = useState(false);
+
+  // Persistent ad-free Audio & Quran Player
+  const [audioQueue, setAudioQueue] = useState([]);
+  const [audioIndex, setAudioIndex] = useState(0);
+  const [audioPlaying, setAudioPlaying] = useState(false);
+
+  // Hero Carousel 30-minute refresh bucket
+  const [heroWindowTick, setHeroWindowTick] = useState(() => Math.floor(Date.now() / (30 * 60 * 1000)));
+  useEffect(() => {
+    const id = setInterval(() => {
+      setHeroWindowTick(Math.floor(Date.now() / (30 * 60 * 1000)));
+    }, 60 * 1000);
+    return () => clearInterval(id);
+  }, []);
 
   const loadMoreRef = useRef(null);
   const discoverAbortRef = useRef(null);
@@ -179,7 +195,7 @@ export function App() {
   // Fetch strictly filter-scoped endless YouTube discovery & live search with AbortController
   const fetchDiscoverPage = useCallback(
     async (pageNum, append = false, force = false) => {
-      if (activeSection === 'library' || activeSection === 'channels') return;
+      if (activeSection === 'library' || activeSection === 'channels' || activeSection === 'audio') return;
 
       if (!append) {
         discoverAbortRef.current?.abort();
@@ -533,7 +549,7 @@ export function App() {
   };
 
   const handleSelectSection = (sec) => {
-    if (kidsLockEnabled && sec !== 'kids' && sec !== 'library' && sec !== 'channels') return;
+    if (kidsLockEnabled && sec !== 'kids' && sec !== 'library' && sec !== 'channels' && sec !== 'audio') return;
     setActiveSection(sec);
     setActiveSubSection(sec === 'scholars' ? SCHOLARS[0].id : 'all');
   };
@@ -698,23 +714,59 @@ export function App() {
     });
   }, [topLikedItems, kidsLockEnabled, musicFreeOnly]);
 
-  const featuredItem = useMemo(() => {
-    if (kidsLockEnabled || activeSection === 'kids') {
-      return (
-        allItems.find((i) => i.section === 'kids' && i.featured) ||
-        allItems.find((i) => i.section === 'kids') ||
-        allItems[0]
-      );
+  const { featuredItems, isHeroPersonalized } = useMemo(() => {
+    const scopePool =
+      kidsLockEnabled || activeSection === 'kids'
+        ? allItems.filter((i) => i.section === 'kids')
+        : activeSection === 'adults'
+        ? allItems.filter((i) => i.section === 'adults')
+        : activeSection === 'scholars'
+        ? allItems.filter((i) => i.section === 'scholars')
+        : allItems;
+    const pool = scopePool.length > 0 ? scopePool : allItems;
+    if (pool.length === 0) return { featuredItems: [], isHeroPersonalized: false };
+
+    const interestCounts = new Map();
+    for (const h of history) {
+      if (h.section) interestCounts.set(`s:${h.section}`, (interestCounts.get(`s:${h.section}`) || 0) + 2);
+      if (h.subSection) interestCounts.set(`sub:${h.subSection}`, (interestCounts.get(`sub:${h.subSection}`) || 0) + 1);
     }
-    if (activeSection === 'adults') {
-      return (
-        allItems.find((i) => i.section === 'adults' && i.featured) ||
-        allItems.find((i) => i.section === 'adults') ||
-        allItems[0]
-      );
+    for (const f of favorites) {
+      if (f.section) interestCounts.set(`s:${f.section}`, (interestCounts.get(`s:${f.section}`) || 0) + 3);
+      if (f.subSection) interestCounts.set(`sub:${f.subSection}`, (interestCounts.get(`sub:${f.subSection}`) || 0) + 1);
     }
-    return allItems.find((i) => i.featured) || allItems[0];
-  }, [allItems, activeSection, kidsLockEnabled]);
+    const hasInterests = interestCounts.size > 0;
+
+    const scored = pool
+      .filter((i) => !i.isPlaylist)
+      .map((item, idx) => {
+        let score = item.featured ? 3 : 0;
+        if (hasInterests) {
+          score += interestCounts.get(`s:${item.section}`) || 0;
+          score += interestCounts.get(`sub:${item.subSection}`) || 0;
+        }
+        // Rotate deterministically every 30 minutes
+        const rot = (idx + heroWindowTick * 5) % 13;
+        return { item, score: score * 10 + rot };
+      })
+      .sort((a, b) => b.score - a.score);
+
+    const picked = [];
+    const seen = new Set();
+    for (const entry of scored) {
+      if (picked.length >= 6) break;
+      const k = entry.item.externalId || entry.item.id;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      picked.push(entry.item);
+    }
+    return {
+      featuredItems: picked.length > 0 ? picked : pool.slice(0, 6),
+      isHeroPersonalized: hasInterests && !kidsLockEnabled,
+    };
+  }, [allItems, history, favorites, activeSection, kidsLockEnabled, heroWindowTick]);
+
+  const featuredItem = featuredItems[0] || null;
 
   const handlePlay = async (item) => {
     setPlayingItem(item);
@@ -1172,19 +1224,25 @@ export function App() {
         onSignOut={signOutUser}
       />
 
-      {activeSection !== 'library' && activeSection !== 'channels' && !searchQuery.trim() && (
-        <HeroShowcase
-          t={t}
-          lang={lang}
-          featuredItem={featuredItem}
-          isFavorite={featuredItem ? favoriteIds.has(featuredItem.id) : false}
-          onPlay={handlePlay}
-          onToggleFavorite={handleToggleFavorite}
-          activeProfile={activeProfile}
-          onSelectProfile={handleSelectProfile}
-          kidsLockEnabled={kidsLockEnabled}
-        />
-      )}
+      {activeSection !== 'library' &&
+        activeSection !== 'channels' &&
+        activeSection !== 'audio' &&
+        !searchQuery.trim() && (
+          <HeroShowcase
+            t={t}
+            lang={lang}
+            featuredItems={featuredItems}
+            featuredItem={featuredItem}
+            isPersonalized={isHeroPersonalized}
+            favoriteIds={favoriteIds}
+            isFavorite={featuredItem ? favoriteIds.has(featuredItem.id) : false}
+            onPlay={handlePlay}
+            onToggleFavorite={handleToggleFavorite}
+            activeProfile={activeProfile}
+            onSelectProfile={handleSelectProfile}
+            kidsLockEnabled={kidsLockEnabled}
+          />
+        )}
 
       <main className="main-content">
         {authNotice?.needsStandalone && (
@@ -1231,7 +1289,20 @@ export function App() {
           </div>
         )}
 
-        {activeSection === 'channels' ? (
+        {activeSection === 'audio' ? (
+          <AudioQuranTab
+            t={t}
+            lang={lang}
+            currentTrack={audioQueue[audioIndex] || null}
+            isPlaying={audioPlaying}
+            onPlayQueue={(queue, startIdx) => {
+              setAudioQueue(queue);
+              setAudioIndex(startIdx);
+              setAudioPlaying(true);
+            }}
+            onTogglePlay={() => setAudioPlaying((p) => !p)}
+          />
+        ) : activeSection === 'channels' ? (
           <div>
             <div className="section-header" style={{ marginBottom: 20 }}>
               <h1 className="section-heading" style={{ fontSize: '1.55rem' }}>
@@ -1664,6 +1735,24 @@ export function App() {
           onConfirmAddScholar={handleConfirmAddScholar}
           onOpenExistingScholar={(scholarId) => handleSelectScholar(scholarId, true)}
           onDeleteScholar={handleDeleteCustomScholar}
+        />
+      )}
+      {audioQueue.length > 0 && (
+        <PersistentAudioPlayer
+          queue={audioQueue}
+          currentIndex={audioIndex}
+          isPlaying={audioPlaying}
+          onChangeIndex={(idx) => {
+            setAudioIndex(idx);
+            setAudioPlaying(true);
+          }}
+          onSetPlaying={setAudioPlaying}
+          onClose={() => {
+            setAudioPlaying(false);
+            setAudioQueue([]);
+          }}
+          lang={lang}
+          t={t}
         />
       )}
     </div>
