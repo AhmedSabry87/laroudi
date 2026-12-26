@@ -132,6 +132,71 @@ export function App() {
     document.documentElement.dataset.kidsMode = kidsLockEnabled ? 'true' : 'false';
   }, [kidsLockEnabled]);
 
+  // Browser History (Back button) support: close modals first or restore previous section/filter
+  const historySyncingRef = useRef(false);
+  const openModalRef = useRef(false);
+  openModalRef.current = Boolean(
+    playingItem ||
+      showAddModal ||
+      showParentalModal ||
+      showYouTubeModal ||
+      showAboutModal ||
+      showAddScholarModal
+  );
+
+  useEffect(() => {
+    try {
+      window.history.replaceState(
+        { noor: true, section: 'home', subSection: 'all', category: 'all' },
+        ''
+      );
+    } catch {
+      // Ignore in restricted contexts
+    }
+
+    const handlePopState = (e) => {
+      if (openModalRef.current) {
+        setPlayingItem(null);
+        setShowAddModal(false);
+        setShowParentalModal(false);
+        setShowYouTubeModal(false);
+        setShowAboutModal(false);
+        setShowAddScholarModal(false);
+        return;
+      }
+      const st = e.state;
+      if (st && st.noor) {
+        historySyncingRef.current = true;
+        setActiveSection(st.section || 'home');
+        setActiveSubSection(st.subSection || 'all');
+        setCategoryFilter(st.category || 'all');
+        setTimeout(() => {
+          historySyncingRef.current = false;
+        }, 50);
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    if (historySyncingRef.current) return;
+    try {
+      window.history.pushState(
+        {
+          noor: true,
+          section: activeSection,
+          subSection: activeSubSection,
+          category: categoryFilter,
+        },
+        ''
+      );
+    } catch {
+      // Ignore
+    }
+  }, [activeSection, activeSubSection, categoryFilter]);
+
   // Smooth debounce for live server search (420ms)
   useEffect(() => {
     const trimmed = searchQuery.trim();
@@ -675,6 +740,32 @@ export function App() {
       if (langFilter !== 'all' && item.language !== langFilter) return false;
       if (musicFreeOnly && item.musicFree === false) return false;
 
+      if (categoryFilter !== 'all' && activeSection !== 'scholars') {
+        const hay = `${item.titleAr || ''} ${item.titleEn || ''} ${item.descriptionAr || ''} ${
+          item.scholarOrChannel || ''
+        }`.toLowerCase();
+        const cat = item.category || '';
+        const matchesCat =
+          categoryFilter === 'quran'
+            ? cat === 'quran' || /قرآن|قران|سورة|تلاوة|المصحف|تجويد|تحفيظ|quran|surah|recitation|tafsir/i.test(hay)
+            : categoryFilter === 'cartoon'
+            ? cat === 'animation' || /كرتون|كارتون|رسوم متحركة|أنيميشن|انيميشن|cartoon|animated|omar|noor kids/i.test(hay)
+            : categoryFilter === 'kids_stories'
+            ? /قصص|حكايات|حكاية|أطفال|اطفال|للأطفال|stories|story|kids/i.test(hay)
+            : categoryFilter === 'programs'
+            ? cat === 'series' || /برنامج|سلسلة|حلقات|حلقة|موسم|بودكاست|program|series|podcast/i.test(hay)
+            : categoryFilter === 'lectures'
+            ? cat === 'lectures' || cat === 'women_fiqh' || /محاضرة|درس|دروس|خطبة|فقه|فتاوى|فتوى|عقيدة|lecture|khutbah|fiqh|fatwa/i.test(hay)
+            : categoryFilter === 'seerah'
+            ? cat === 'seerah' || /سيرة|السيرة|غزوة|صحابة|صحابيات|تاريخ|أندلس|الأندلس|خلافة|seerah|history|andalus/i.test(hay)
+            : categoryFilter === 'documentaries'
+            ? cat === 'documentaries' || /وثائقي|رحلة بصرية|معالم|حضارة|documentary/i.test(hay)
+            : categoryFilter === 'nasheed'
+            ? /نشيد|أنشودة|انشودة|أناشيد|اناشيد|nasheed/i.test(hay)
+            : true;
+        if (!matchesCat) return false;
+      }
+
       if (q) {
         // Items returned from live server search for the current query are already section-scoped;
         // local catalog items must match the search term strictly
@@ -699,6 +790,7 @@ export function App() {
     activeSection,
     activeSubSection,
     langFilter,
+    categoryFilter,
     musicFreeOnly,
     deferredSearch,
     searchBlocked,
@@ -769,6 +861,11 @@ export function App() {
   const featuredItem = featuredItems[0] || null;
 
   const handlePlay = async (item) => {
+    try {
+      window.history.pushState({ noor: true, modal: 'player' }, '');
+    } catch {
+      // Ignore
+    }
     setPlayingItem(item);
     if (!auth.currentUser) return;
 
@@ -1451,6 +1548,8 @@ export function App() {
               onOpenAddScholar={() => setShowAddScholarModal(true)}
               langFilter={langFilter}
               onLangFilterChange={setLangFilter}
+              categoryFilter={categoryFilter}
+              onCategoryFilterChange={setCategoryFilter}
               musicFreeOnly={musicFreeOnly}
               onToggleMusicFree={handleToggleMusicFree}
               sortBy={sortBy}

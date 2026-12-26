@@ -2554,6 +2554,41 @@ button {
   color: #FB7185;
 }
 
+/* ==================== CALM SCROLLABLE CATEGORY STRIP ==================== */
+.filter-row-scroll {
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 2px;
+}
+
+.filter-row-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.pill-group-scroll {
+  flex-wrap: nowrap;
+  width: max-content;
+}
+
+.category-strip-row {
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.filter-pill.category-chip {
+  font-size: 0.8rem;
+  padding: 6px 13px;
+  white-space: nowrap;
+  background: rgba(245, 242, 235, 0.03);
+}
+
+.filter-pill.category-chip.active {
+  background: var(--gold-dim);
+  color: var(--gold-bright);
+  border-color: var(--gold);
+}
+
 @keyframes sheetSlideUp {
   from {
     opacity: 0;

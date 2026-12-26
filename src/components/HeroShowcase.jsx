@@ -40,6 +40,7 @@ export function HeroShowcase({
 
   const [slideIndex, setSlideIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const touchStartRef = React.useRef(null);
 
   useEffect(() => {
     setSlideIndex(0);
@@ -83,14 +84,38 @@ export function HeroShowcase({
   const PrevIcon = lang === 'ar' ? ChevronRight : ChevronLeft;
   const NextIcon = lang === 'ar' ? ChevronLeft : ChevronRight;
 
+  const handleTouchStart = (e) => {
+    setPaused(true);
+    const t0 = e.touches?.[0];
+    if (t0) {
+      touchStartRef.current = { x: t0.clientX, y: t0.clientY };
+    }
+  };
+
+  const handleTouchEnd = (e) => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (start && slides.length > 1 && e.changedTouches?.[0]) {
+      const dx = e.changedTouches[0].clientX - start.x;
+      const dy = e.changedTouches[0].clientY - start.y;
+      if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        const goNext = lang === 'ar' ? dx > 0 : dx < 0;
+        setSlideIndex((prev) =>
+          goNext ? (prev + 1) % slides.length : (prev - 1 + slides.length) % slides.length
+        );
+      }
+    }
+    setPaused(false);
+  };
+
   return (
     <section
       className="hero-section"
       aria-label="Featured Content"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
-      onTouchStart={() => setPaused(true)}
-      onTouchEnd={() => setPaused(false)}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
     >
       <img
         key={currentItem.id}

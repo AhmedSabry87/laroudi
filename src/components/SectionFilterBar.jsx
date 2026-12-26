@@ -18,6 +18,8 @@ export function SectionFilterBar({
   onToggleMusicFree,
   sortBy,
   onSortChange,
+  categoryFilter = 'all',
+  onCategoryFilterChange,
   kidsLockEnabled,
 }) {
   const [scholarsOpen, setScholarsOpen] = useState(false);
@@ -259,8 +261,8 @@ export function SectionFilterBar({
       </div>
 
       {subTabs.length > 0 && (
-        <div className="filter-row">
-          <div className="pill-group">
+        <div className="filter-row filter-row-scroll">
+          <div className="pill-group pill-group-scroll">
             {subTabs.map((sub) => (
               <button
                 key={sub.id}
@@ -272,6 +274,36 @@ export function SectionFilterBar({
                 {sub.label}
               </button>
             ))}
+          </div>
+        </div>
+      )}
+
+      {onCategoryFilterChange && activeSection !== 'scholars' && (
+        <div className="filter-row filter-row-scroll category-strip-row">
+          <div className="pill-group pill-group-scroll">
+            {[
+              { id: 'all', ar: 'كل التصنيفات', en: 'All Types' },
+              { id: 'quran', ar: 'قرآن كريم', en: 'Quran' },
+              { id: 'cartoon', ar: 'كرتون', en: 'Cartoons' },
+              { id: 'kids_stories', ar: 'قصص أطفال', en: 'Kids Stories' },
+              { id: 'programs', ar: 'برامج دينية', en: 'Programs' },
+              { id: 'lectures', ar: 'محاضرات ودروس', en: 'Lectures' },
+              { id: 'seerah', ar: 'سيرة وتاريخ', en: 'Seerah & History' },
+              { id: 'documentaries', ar: 'وثائقيات', en: 'Documentaries' },
+              { id: 'nasheed', ar: 'أناشيد بدون موسيقى', en: 'Nasheeds' },
+            ]
+              .filter((c) => !kidsLockEnabled || ['all', 'quran', 'cartoon', 'kids_stories', 'nasheed'].includes(c.id))
+              .map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  id={`filter-cat-${cat.id}`}
+                  className={`filter-pill category-chip ${categoryFilter === cat.id ? 'active' : ''}`}
+                  onClick={() => onCategoryFilterChange(cat.id)}
+                >
+                  {lang === 'ar' ? cat.ar : cat.en}
+                </button>
+              ))}
           </div>
         </div>
       )}
