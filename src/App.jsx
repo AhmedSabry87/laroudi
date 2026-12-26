@@ -85,6 +85,7 @@ export function App() {
   const [activeSubSection, setActiveSubSection] = useState('all');
   const [activeProfile, setActiveProfile] = useState('family');
   const [langFilter, setLangFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState('all');
   const [musicFreeOnly, setMusicFreeOnly] = useState(false);
   const [sortBy, setSortBy] = useState('default'); // 'default' | 'top_liked'
   const [searchQuery, setSearchQuery] = useState('');
