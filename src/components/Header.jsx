@@ -20,6 +20,7 @@ import {
   ChevronDown,
   Check,
   Headphones,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { SCHOLARS } from '../data/globalChannels';
 
@@ -48,9 +49,29 @@ export function Header({
   onSignOut,
 }) {
   const [scholarsOpen, setScholarsOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [alignEnd, setAlignEnd] = useState(false);
   const scholarsMenuRef = useRef(null);
+  const moreMenuRef = useRef(null);
   const submenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handlePointerDown = (e) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target)) {
+        setMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [menuOpen]);
 
   useEffect(() => {
     if (!scholarsOpen) return;
@@ -216,71 +237,128 @@ export function Header({
         </div>
 
         <div className="header-actions">
-          <button
-            type="button"
-            id="btn-header-music-free"
-            className={`btn ${musicFreeOnly ? 'btn-emerald' : 'btn-secondary'} btn-icon-only hide-mobile`}
-            onClick={onToggleMusicFree}
-            title={t.musicFreeTooltip}
-            aria-label={t.musicFreeBtn}
-          >
-            <VolumeX size={17} />
-          </button>
+          <div className="nav-dropdown-wrap" ref={moreMenuRef}>
+            <button
+              type="button"
+              id="btn-header-more-menu"
+              className={`btn btn-secondary ${musicFreeOnly || kidsLockEnabled ? 'btn-emerald' : ''}`}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((prev) => !prev)}
+              title={lang === 'ar' ? 'الإعدادات والمزيد' : 'Settings & More'}
+            >
+              <SlidersHorizontal size={16} />
+              <span className="hide-compact">{lang === 'ar' ? 'المزيد' : 'More'}</span>
+              <ChevronDown
+                size={14}
+                className={`submenu-chevron ${menuOpen ? 'open' : ''}`}
+              />
+            </button>
 
-          <button
-            type="button"
-            id="btn-connect-youtube"
-            className="btn btn-emerald header-action-collapsible"
-            onClick={onOpenYouTubeSync}
-            title={t.connectYtBtn}
-          >
-            <Youtube size={17} />
-            <span className="hide-compact">{t.connectYtBtn}</span>
-          </button>
+            {menuOpen && (
+              <div
+                className="scholars-submenu header-submenu align-end"
+                role="menu"
+                aria-label={lang === 'ar' ? 'الإعدادات والمزيد' : 'Settings & More'}
+                style={{ width: 255 }}
+              >
+                <div className="scholars-submenu-header">
+                  <span>{lang === 'ar' ? 'الإعدادات والأدوات' : 'Settings & Tools'}</span>
+                </div>
+                <div className="scholars-submenu-list">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    id="btn-header-music-free"
+                    className={`scholars-submenu-item ${musicFreeOnly ? 'active' : ''}`}
+                    onClick={() => {
+                      onToggleMusicFree();
+                      setMenuOpen(false);
+                    }}
+                  >
+                    <VolumeX size={16} />
+                    <span className="scholar-item-name">{t.musicFreeBtn}</span>
+                    {musicFreeOnly && <Check size={14} className="scholar-item-check" />}
+                  </button>
 
-          <button
-            type="button"
-            id="btn-add-video"
-            className="btn btn-primary header-action-collapsible"
-            onClick={onOpenAddVideo}
-            title={t.addVideoBtn}
-          >
-            <Plus size={17} />
-            <span className="hide-compact">{t.addVideoBtn}</span>
-          </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    id="btn-parental-lock"
+                    className={`scholars-submenu-item ${kidsLockEnabled ? 'active' : ''}`}
+                    onClick={() => {
+                      onOpenParental();
+                      setMenuOpen(false);
+                    }}
+                  >
+                    {kidsLockEnabled ? <ShieldCheck size={16} /> : <Shield size={16} />}
+                    <span className="scholar-item-name">
+                      {kidsLockEnabled ? t.kidsModeOn : t.kidsModeOff}
+                    </span>
+                    {kidsLockEnabled && <Check size={14} className="scholar-item-check" />}
+                  </button>
 
-          <button
-            type="button"
-            id="btn-parental-lock"
-            className={`btn ${kidsLockEnabled ? 'btn-emerald' : 'btn-secondary'} btn-icon-only`}
-            onClick={onOpenParental}
-            title={kidsLockEnabled ? t.kidsModeOn : t.kidsModeOff}
-            aria-label={kidsLockEnabled ? t.kidsModeOn : t.kidsModeOff}
-          >
-            {kidsLockEnabled ? <ShieldCheck size={17} /> : <Shield size={17} />}
-          </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    id="btn-connect-youtube"
+                    className="scholars-submenu-item"
+                    onClick={() => {
+                      onOpenYouTubeSync();
+                      setMenuOpen(false);
+                    }}
+                  >
+                    <Youtube size={16} />
+                    <span className="scholar-item-name">{t.connectYtBtn}</span>
+                  </button>
 
-          <button
-            type="button"
-            id="btn-about-modal"
-            className="btn btn-secondary btn-icon-only hide-mobile"
-            onClick={onOpenAbout}
-            title={t.aboutBtn}
-            aria-label={t.aboutBtn}
-          >
-            <Info size={16} />
-          </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    id="btn-add-video"
+                    className="scholars-submenu-item"
+                    onClick={() => {
+                      onOpenAddVideo();
+                      setMenuOpen(false);
+                    }}
+                  >
+                    <Plus size={16} />
+                    <span className="scholar-item-name">{t.addVideoBtn}</span>
+                  </button>
 
-          <button
-            type="button"
-            id="btn-toggle-lang"
-            className="btn btn-secondary btn-icon-only"
-            onClick={onToggleLang}
-            title={lang === 'ar' ? 'Switch to English' : 'التبديل للعربية'}
-            aria-label="Toggle Language"
-          >
-            <Globe size={17} />
-          </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    id="btn-toggle-lang"
+                    className="scholars-submenu-item"
+                    onClick={() => {
+                      onToggleLang();
+                      setMenuOpen(false);
+                    }}
+                  >
+                    <Globe size={16} />
+                    <span className="scholar-item-name">
+                      {lang === 'ar' ? 'Switch to English' : 'التبديل للعربية'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    id="btn-about-modal"
+                    className="scholars-submenu-item"
+                    onClick={() => {
+                      onOpenAbout();
+                      setMenuOpen(false);
+                    }}
+                  >
+                    <Info size={16} />
+                    <span className="scholar-item-name">{t.aboutBtn}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
 
           {user ? (
             <div className="user-pill">

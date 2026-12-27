@@ -2753,11 +2753,27 @@ app.get('/api/playlist/:playlistId', async (req, res) => {
 
 // ==================== CUSTOM SCHOLARS API ====================
 
-app.get('/api/scholars', async (_req, res) => {
+async function getOptionalUid(req) {
+  const header = req.headers.authorization || '';
+  if (!header.startsWith('Bearer ')) return null;
   try {
-    const scholars = await getAllScholars();
-    res.set('Cache-Control', 'public, max-age=60');
-    return res.json({ scholars });
+    const decoded = await adminAuth.verifyIdToken(header.slice(7).trim());
+    return decoded?.uid || null;
+  } catch {
+    return null;
+  }
+}
+
+app.get('/api/scholars', async (req, res) => {
+  try {
+    const uid = await getOptionalUid(req);
+    res.set('Cache-Control', 'private, no-store');
+    if (!uid) {
+      return res.json({ scholars: SCHOLARS });
+    }
+    const custom = await getCustomScholars();
+    const userCustom = custom.filter((s) => s.createdBy === uid);
+    return res.json({ scholars: [...SCHOLARS, ...userCustom] });
   } catch (err) {
     console.error('Scholars load error:', err?.message || err);
     return res.json({ scholars: SCHOLARS });
@@ -2775,7 +2791,9 @@ app.get('/api/scholars/search', async (req, res) => {
   }
 
   try {
-    const allScholars = await getAllScholars();
+    const uid = await getOptionalUid(req);
+    const custom = uid ? (await getCustomScholars()).filter((s) => s.createdBy === uid) : [];
+    const allScholars = [...SCHOLARS, ...custom];
     const qNorm = normalizeArabic(q);
 
     const alreadyExists =
@@ -2839,15 +2857,17 @@ app.post('/api/scholars', verifyBearerUser, async (req, res) => {
   }
 
   try {
-    const allScholars = await getAllScholars(true);
-    const existingByChannel = allScholars.find((s) =>
+    const uid = req.user.uid;
+    const custom = (await getCustomScholars(true)).filter((s) => s.createdBy === uid);
+    const userScholars = [...SCHOLARS, ...custom];
+    const existingByChannel = userScholars.find((s) =>
       (s.officialChannels || []).some((ch) => ch.channelId === channelId)
     );
     if (existingByChannel) {
       return res.json({ scholar: existingByChannel, alreadyExisted: true });
     }
 
-    const id = `custom_${channelId.slice(2, 16).toLowerCase()}`;
+    const id = `custom_${uid.slice(0, 8)}_${channelId.slice(2, 14).toLowerCase()}`;
     const q = /^(الشيخ|د\.|د\s|م\.)/.test(name) ? name : `الشيخ ${name}`;
     const scholarDoc = {
       ar: name,
@@ -2864,7 +2884,7 @@ app.post('/api/scholars', verifyBearerUser, async (req, res) => {
         },
       ],
       isCustom: true,
-      createdBy: req.user.uid,
+      createdBy: uid,
       createdAt: new Date().toISOString(),
     };
 

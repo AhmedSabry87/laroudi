@@ -348,7 +348,7 @@ button {
 .hero-section {
   position: relative;
   width: 100%;
-  min-height: 520px;
+  min-height: 360px;
   display: flex;
   align-items: flex-end;
   overflow: hidden;
@@ -386,7 +386,7 @@ button {
   max-width: var(--max-width);
   width: 100%;
   margin: 0 auto;
-  padding: 64px 24px 44px;
+  padding: 40px 24px 28px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: end;

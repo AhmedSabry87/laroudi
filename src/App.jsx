@@ -237,9 +237,24 @@ export function App() {
         if (active) setCatalogLoading(false);
       }
     }
-    async function loadScholars() {
+    loadInitial();
+    fetchCommunityStats();
+    return () => {
+      active = false;
+    };
+  }, [fetchCommunityStats]);
+
+  // Load scholars scoped strictly to the signed-in user (guests see base scholars only)
+  useEffect(() => {
+    let active = true;
+    async function loadUserScholars() {
       try {
-        const res = await fetch('/api/scholars');
+        const headers = {};
+        if (auth.currentUser) {
+          const idToken = await auth.currentUser.getIdToken();
+          headers.Authorization = `Bearer ${idToken}`;
+        }
+        const res = await fetch('/api/scholars', { headers });
         if (res.ok) {
           const data = await res.json();
           if (active && Array.isArray(data.scholars) && data.scholars.length > 0) {
@@ -247,16 +262,14 @@ export function App() {
           }
         }
       } catch {
-        // Fallback to bundled SCHOLARS
+        if (active) setAllScholars(SCHOLARS);
       }
     }
-    loadInitial();
-    loadScholars();
-    fetchCommunityStats();
+    loadUserScholars();
     return () => {
       active = false;
     };
-  }, [fetchCommunityStats]);
+  }, [user?.uid]);
 
   // Fetch strictly filter-scoped endless YouTube discovery & live search with AbortController
   const fetchDiscoverPage = useCallback(
@@ -758,7 +771,7 @@ export function App() {
       if (langFilter !== 'all' && item.language !== langFilter) return false;
       if (musicFreeOnly && item.musicFree === false) return false;
 
-      if (categoryFilter !== 'all' && activeSection !== 'scholars') {
+      if (categoryFilter !== 'all' && activeSection !== 'scholars' && !item.isLiveFeed) {
         const hay = `${item.titleAr || ''} ${item.titleEn || ''} ${item.descriptionAr || ''} ${
           item.scholarOrChannel || ''
         }`.toLowerCase();
