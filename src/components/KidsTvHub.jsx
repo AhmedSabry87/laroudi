@@ -105,6 +105,15 @@ export function KidsTvHub({ lang = 'ar' }) {
   const [newEnd, setNewEnd] = useState('');
   const [newLabel, setNewLabel] = useState('');
 
+  // Local-only direct stream URL (never sent to server)
+  const [customUrlInput, setCustomUrlInput] = useState('');
+  const [customStreamActive, setCustomStreamActive] = useState(false);
+
+  // Modern Islamic kids cartoons (YouTube official safe sources)
+  const [modernItems, setModernItems] = useState([]);
+  const [loadingModern, setLoadingModern] = useState(false);
+  const [selectedModern, setSelectedModern] = useState(null);
+
   // Load IPTV-org filtered Islamic kids channels
   const fetchChannels = async () => {
     setLoadingChannels(true);
@@ -226,7 +235,7 @@ export function KidsTvHub({ lang = 'ar' }) {
 
   // Load direct MP4 stream for selected Archive.org VOD item
   useEffect(() => {
-    if (subTab !== 'vod' || !selectedVod) return;
+    if (subTab !== 'vod' || !selectedVod || selectedVod.platform === 'local') return;
     let active = true;
     async function loadMeta() {
       setVodLoadingStream(true);
@@ -318,6 +327,52 @@ export function KidsTvHub({ lang = 'ar' }) {
     video.play().catch(() => {});
   };
 
+  // Load modern Islamic kids cartoons from official safe YouTube discovery
+  useEffect(() => {
+    if (subTab !== 'modern' || modernItems.length > 0) return;
+    let active = true;
+    async function loadModern() {
+      setLoadingModern(true);
+      try {
+        const res = await fetch(
+          `/api/discover?section=kids&q=${encodeURIComponent('كرتون إسلامي للأطفال')}&page=1&kidsOnly=1`
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        const items = (Array.isArray(data.items) ? data.items : []).filter(
+          (item) => item.platform === 'youtube' && (item.externalId || item.id)
+        );
+        if (active) {
+          setModernItems(items);
+          if (items.length > 0) setSelectedModern(items[0]);
+        }
+      } catch {
+        // Non-blocking
+      } finally {
+        if (active) setLoadingModern(false);
+      }
+    }
+    loadModern();
+    return () => {
+      active = false;
+    };
+  }, [subTab, modernItems.length]);
+
+  const handlePlayCustomUrl = (e) => {
+    e.preventDefault();
+    const trimmed = customUrlInput.trim();
+    if (!/^https?:\/\//i.test(trimmed)) return;
+    setSelectedVod({
+      id: `local_${trimmed.slice(0, 48)}`,
+      title: isAr ? 'رابط محلي مباشر' : 'Local Direct Stream',
+      platform: 'local',
+    });
+    setVodStreamUrl(trimmed);
+    setCustomStreamActive(true);
+    setActiveShield(null);
+    setSubTab('vod');
+  };
+
   return (
     <section className="kids-tv-shell" aria-label={isAr ? 'لارودي كيدز تي في' : 'Laroudi Kids TV'}>
       <div className="kids-tv-header">
@@ -340,12 +395,12 @@ export function KidsTvHub({ lang = 'ar' }) {
           <button
             type="button"
             role="tab"
-            aria-selected={subTab === 'live'}
-            className={`kids-tv-tab ${subTab === 'live' ? 'active' : ''}`}
-            onClick={() => setSubTab('live')}
+            aria-selected={subTab === 'modern'}
+            className={`kids-tv-tab ${subTab === 'modern' ? 'active' : ''}`}
+            onClick={() => setSubTab('modern')}
           >
-            <Tv size={16} />
-            <span>{isAr ? 'قنوات مباشرة (iptv-org)' : 'Live TV (iptv-org)'}</span>
+            <Play size={16} />
+            <span>{isAr ? 'كرتون إسلامي حديث' : 'Modern Islamic Cartoons'}</span>
           </button>
           <button
             type="button"
@@ -355,12 +410,117 @@ export function KidsTvHub({ lang = 'ar' }) {
             onClick={() => setSubTab('vod')}
           >
             <Film size={16} />
-            <span>{isAr ? 'كرتون مسجل آمن' : 'Safe Recorded VOD'}</span>
+            <span>{isAr ? 'كرتون مسجل + حماية' : 'Recorded VOD + Guard'}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === 'live'}
+            className={`kids-tv-tab ${subTab === 'live' ? 'active' : ''}`}
+            onClick={() => setSubTab('live')}
+          >
+            <Tv size={16} />
+            <span>{isAr ? 'قنوات مباشرة (iptv-org)' : 'Live TV (iptv-org)'}</span>
           </button>
         </div>
       </div>
 
-      {subTab === 'live' ? (
+      {/* Local-only direct stream URL bar (runs strictly in browser, never sent to server) */}
+      <form className="kids-tv-segment-form" onSubmit={handlePlayCustomUrl} style={{ marginBottom: 4 }}>
+        <input
+          type="url"
+          placeholder={
+            isAr
+              ? 'رابط مباشر محلي (MP4 أو M3U8) — يعمل في متصفحك فقط ولا يُرسل للسيرفر'
+              : 'Local direct URL (MP4 or M3U8) — plays in your browser only, never sent to server'
+          }
+          value={customUrlInput}
+          onChange={(e) => setCustomUrlInput(e.target.value)}
+          style={{ flex: '1 1 300px' }}
+          required
+        />
+        <button type="submit" className="btn btn-primary">
+          <Play size={15} />
+          <span>{isAr ? 'تشغيل محلي مع الحماية' : 'Play Locally'}</span>
+        </button>
+      </form>
+
+      {subTab === 'modern' ? (
+        <div className="kids-tv-layout">
+          <div className="kids-tv-player-panel">
+            <div className="kids-tv-video-frame">
+              {selectedModern ? (
+                <iframe
+                  title={selectedModern.title}
+                  src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(
+                    selectedModern.externalId || selectedModern.id
+                  )}?rel=0&modestbranding=1`}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                  style={{ width: '100%', height: '100%', border: 0 }}
+                />
+              ) : (
+                <div className="kids-tv-overlay-error">
+                  <Play size={28} />
+                  <p>
+                    {loadingModern
+                      ? isAr
+                        ? 'جاري تحميل الكرتون الإسلامي الحديث...'
+                        : 'Loading modern Islamic cartoons...'
+                      : isAr
+                        ? 'اختر حلقة من القائمة الجانبية'
+                        : 'Select an episode from the sidebar'}
+                  </p>
+                </div>
+              )}
+            </div>
+            {selectedModern && (
+              <div className="kids-tv-controls-bar">
+                <div>
+                  <strong className="kids-tv-now-playing">{selectedModern.title}</strong>
+                  <span className="kids-tv-channel-tag">
+                    {selectedModern.channelTitle || (isAr ? 'قناة رسمية آمنة' : 'Official Safe Channel')}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <aside className="kids-tv-sidebar">
+            <h2 className="kids-tv-sidebar-title">
+              {isAr ? `كرتون إسلامي حديث (${modernItems.length})` : `Modern Islamic Cartoons (${modernItems.length})`}
+            </h2>
+            {loadingModern && (
+              <p className="kids-tv-muted-text">{isAr ? 'جاري التحميل...' : 'Loading...'}</p>
+            )}
+            <div className="kids-tv-channel-list">
+              {modernItems.map((item) => {
+                const isSelected = selectedModern?.id === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`kids-tv-channel-item ${isSelected ? 'active' : ''}`}
+                    onClick={() => setSelectedModern(item)}
+                  >
+                    {item.thumbnail ? (
+                      <img src={item.thumbnail} alt={item.title} className="kids-tv-channel-logo" loading="lazy" />
+                    ) : (
+                      <div className="kids-tv-channel-logo placeholder">
+                        <Play size={16} />
+                      </div>
+                    )}
+                    <div className="kids-tv-channel-meta">
+                      <span className="name">{item.title}</span>
+                      <span className="group">{item.channelTitle || 'YouTube'}</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
+        </div>
+      ) : subTab === 'live' ? (
         <div className="kids-tv-layout">
           <div className="kids-tv-player-panel">
             <div className="kids-tv-video-frame">
