@@ -214,7 +214,7 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
   const [checkingHealth, setCheckingHealth] = useState(false);
   const [healthProgress, setHealthProgress] = useState({ done: 0, total: 0 });
   const healthAbortRef = useRef(false);
-  const [localVisibleCount, setLocalVisibleCount] = useState(80);
+  const [localVisibleCount, setLocalVisibleCount] = useState(300);
 
   const localCategories = useMemo(() => {
     const counts = new Map();
@@ -229,16 +229,22 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
 
   const filteredLocalItems = useMemo(() => {
     const q = localSearch.trim().toLowerCase();
-    return localItems.filter((item) => {
-      if (localCategory !== 'all' && (item.group || 'عام') !== localCategory) return false;
-      if (localHealthFilter === 'working' && localHealthMap[item.id] !== 'working') return false;
-      if (localHealthFilter === 'broken' && localHealthMap[item.id] !== 'broken') return false;
-      if (q) {
-        const hay = `${item.title || ''} ${item.group || ''}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
+    return localItems
+      .filter((item) => {
+        if (localCategory !== 'all' && (item.group || 'عام') !== localCategory) return false;
+        if (localHealthFilter === 'working' && localHealthMap[item.id] !== 'working') return false;
+        if (localHealthFilter === 'broken' && localHealthMap[item.id] !== 'broken') return false;
+        if (q) {
+          const hay = `${item.title || ''} ${item.group || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) =>
+        String(a.title || '').localeCompare(String(b.title || ''), ['ar', 'en'], {
+          sensitivity: 'base',
+        })
+      );
   }, [localItems, localCategory, localHealthFilter, localHealthMap, localSearch]);
 
   const localWorkingCount = useMemo(
@@ -1102,6 +1108,19 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
                     </span>
                   </button>
                 )}
+
+                {filteredLocalItems.length > localVisibleCount && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    style={{ width: '100%', height: 34, fontSize: '0.8rem' }}
+                    onClick={() => setLocalVisibleCount((c) => c + 300)}
+                  >
+                    {isAr
+                      ? `عرض 300 إضافية (المعروض: ${localVisibleCount} من ${filteredLocalItems.length})`
+                      : `Load +300 (${localVisibleCount} / ${filteredLocalItems.length})`}
+                  </button>
+                )}
               </div>
             )}
 
@@ -1145,11 +1164,11 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
                 type="button"
                 className="btn btn-secondary"
                 style={{ width: '100%', marginTop: 10, height: 36, fontSize: '0.82rem' }}
-                onClick={() => setLocalVisibleCount((c) => c + 80)}
+                onClick={() => setLocalVisibleCount((c) => c + 300)}
               >
                 {isAr
-                  ? `عرض المزيد (${filteredLocalItems.length - localVisibleCount} متبقية)`
-                  : `Load More (${filteredLocalItems.length - localVisibleCount} left)`}
+                  ? `عرض 300 إضافية (${filteredLocalItems.length - localVisibleCount} متبقية)`
+                  : `Load +300 (${filteredLocalItems.length - localVisibleCount} left)`}
               </button>
             )}
           </aside>
