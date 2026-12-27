@@ -5,6 +5,7 @@ export function MobileNav({ t, activeSection, onSelectSection, kidsLockEnabled }
   const items = [
     { id: 'home', label: t.navHome, icon: Home, disabled: kidsLockEnabled },
     { id: 'kids', label: t.navKids, icon: Baby, disabled: false },
+    { id: 'kids_tv', label: 'Kids TV', icon: Tv, disabled: false },
     { id: 'audio', label: t.navAudio || 'صوتيات', icon: Headphones, disabled: false },
     { id: 'adults', label: t.navAdults, icon: Users, disabled: kidsLockEnabled },
     { id: 'channels', label: t.navChannels, icon: Tv, disabled: false },
@@ -13,7 +14,7 @@ export function MobileNav({ t, activeSection, onSelectSection, kidsLockEnabled }
 
   return (
     <nav className="mobile-nav" aria-label="Mobile navigation">
-      <div className="mobile-nav-inner" style={{ gridTemplateColumns: 'repeat(6, 1fr)' }}>
+      <div className="mobile-nav-inner" style={{ gridTemplateColumns: `repeat(${items.length}, 1fr)` }}>
         {items.map((item) => {
           const Icon = item.icon;
           return (

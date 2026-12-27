@@ -376,6 +376,23 @@ export function Header({
                   <button
                     type="button"
                     role="menuitem"
+                    id="btn-header-kids-tv"
+                    className={`scholars-submenu-item ${activeSection === 'kids_tv' ? 'active' : ''}`}
+                    onClick={() => {
+                      onSelectSection('kids_tv');
+                      setMenuOpen(false);
+                    }}
+                  >
+                    <Tv size={16} />
+                    <span className="scholar-item-name">
+                      {lang === 'ar' ? 'كيدز TV (بث + حماية)' : 'Kids TV (Live + Guard)'}
+                    </span>
+                    {activeSection === 'kids_tv' && <Check size={14} className="scholar-item-check" />}
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
                     id="btn-header-music-free"
                     className={`scholars-submenu-item ${musicFreeOnly ? 'active' : ''}`}
                     onClick={() => {
