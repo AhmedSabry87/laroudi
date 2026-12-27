@@ -3493,14 +3493,19 @@ app.get('/api/kids-tv/vod', async (req, res) => {
 // Unrestricted YouTube search endpoint for the PIN-locked Parents tab
 app.get('/api/kids-tv/yt-search', async (req, res) => {
   const q = String(req.query.q || '').trim();
+  const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
   if (!q) {
-    return res.json({ items: [] });
+    return res.json({ items: [], page, hasMore: false });
   }
+  const modifiers = ['', 'كامل', 'حلقات', 'جديد', 'افلام', 'مترجم', 'مدبلج', 'hd', 'part', 'series'];
+  const mod = modifiers[(page - 1) % modifiers.length];
+  const effectiveQ = mod ? `${q} ${mod}` : q;
+
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
     const resp = await fetch(
-      `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`,
+      `https://www.youtube.com/results?search_query=${encodeURIComponent(effectiveQ)}`,
       {
         signal: controller.signal,
         headers: {
@@ -3511,7 +3516,7 @@ app.get('/api/kids-tv/yt-search', async (req, res) => {
     );
     clearTimeout(timeout);
     if (!resp.ok) {
-      return res.json({ items: [] });
+      return res.json({ items: [], page, hasMore: false });
     }
     const html = await resp.text();
     const data = extractYtInitialData(html);
@@ -3526,10 +3531,10 @@ app.get('/api/kids-tv/yt-search', async (req, res) => {
       platform: 'youtube',
     }));
     res.set('Cache-Control', 'public, max-age=300');
-    return res.json({ items });
+    return res.json({ items, page, hasMore: items.length > 0 && page < modifiers.length });
   } catch (err) {
     console.error('Parents YouTube search error:', err?.message || err);
-    return res.json({ items: [] });
+    return res.json({ items: [], page, hasMore: false });
   }
 });
 

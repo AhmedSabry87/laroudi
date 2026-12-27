@@ -324,17 +324,31 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
     setYtUnlocked(false);
   }, [ytPinStorageKey]);
 
-  const handleYtSearch = async (queryText) => {
+  const handleYtSearch = async (queryText, pageNum = 1, append = false) => {
     const q = String(queryText ?? ytSearchQuery).trim() || 'قصص أطفال';
     setYtLoading(true);
     try {
-      const res = await fetch(`/api/kids-tv/yt-search?q=${encodeURIComponent(q)}`);
+      const res = await fetch(
+        `/api/kids-tv/yt-search?q=${encodeURIComponent(q)}&page=${pageNum}`
+      );
       if (!res.ok) return;
       const data = await res.json();
       const incoming = Array.isArray(data.items) ? data.items : [];
-      setYtPage(1);
-      setYtItems(incoming);
-      if (incoming.length > 0) setSelectedYt(incoming[0]);
+      setYtPage(pageNum);
+      setYtItems((prev) => {
+        if (!append) return incoming;
+        const seen = new Set(prev.map((x) => x.externalId || x.id));
+        const merged = [...prev];
+        for (const item of incoming) {
+          const k = item.externalId || item.id;
+          if (!seen.has(k)) {
+            seen.add(k);
+            merged.push(item);
+          }
+        }
+        return merged;
+      });
+      if (!append && incoming.length > 0) setSelectedYt(incoming[0]);
     } catch {
       // Non-blocking
     } finally {
@@ -1071,6 +1085,23 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
                   );
                 })}
               </div>
+              {ytItems.length > 0 && ytPage < 10 && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ width: '100%', marginTop: 10, height: 36, fontSize: '0.82rem' }}
+                  onClick={() => handleYtSearch(ytSearchQuery, ytPage + 1, true)}
+                  disabled={ytLoading}
+                >
+                  {ytLoading
+                    ? isAr
+                      ? 'جاري التحميل...'
+                      : 'Loading...'
+                    : isAr
+                      ? 'تحميل المزيد من يوتيوب'
+                      : 'Load More from YouTube'}
+                </button>
+              )}
             </aside>
           </div>
         )
