@@ -237,9 +237,12 @@ export function KidsTvHub({ lang = 'ar' }) {
         const res = await fetch(`/api/archive/metadata/${encodeURIComponent(identifier)}`);
         if (!res.ok) return;
         const data = await res.json();
-        const mp4 = Array.isArray(data.files)
-          ? data.files.find((f) => String(f.name || '').toLowerCase().endsWith('.mp4'))
-          : null;
+        const files = Array.isArray(data.videoFiles)
+          ? data.videoFiles
+          : Array.isArray(data.files)
+            ? data.files
+            : [];
+        const mp4 = files.find((f) => String(f.name || f.url || '').toLowerCase().endsWith('.mp4')) || files[0];
         const url = mp4?.url || data.streamUrl || '';
         if (active && url) setVodStreamUrl(url);
       } catch {

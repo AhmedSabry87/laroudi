@@ -3449,10 +3449,11 @@ app.get('/api/kids-tv/vod', async (req, res) => {
   }
 
   try {
-    const q = '(title:("قصص" OR "كرتون" OR "الأنبياء" OR "اطفال" OR "أطفال" OR "kids" OR "prophets" OR "islamic cartoon") AND mediatype:movies)';
-    const url = `https://archive.org/advancedsearch.php?q=${encodeURIComponent(q)}&fl[]=identifier,title,description,downloads&sort[]=downloads+desc&rows=24&page=1&output=json`;
+    const q =
+      '(collection:(classic_cartoons OR animationandcartoons) OR title:("cartoon" OR "cartoons" OR "كرتون" OR "قصص الأنبياء" OR "اطفال" OR "أطفال")) AND mediatype:movies';
+    const url = `https://archive.org/advancedsearch.php?q=${encodeURIComponent(q)}&fl[]=identifier,title,description,downloads&sort[]=downloads+desc&rows=50&page=1&output=json`;
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 9000);
+    const timeout = setTimeout(() => controller.abort(), 10000);
     const resp = await fetch(url, { signal: controller.signal });
     clearTimeout(timeout);
     if (!resp.ok) {
@@ -3465,8 +3466,9 @@ app.get('/api/kids-tv/vod', async (req, res) => {
       const id = String(doc.identifier || '').trim();
       const title = String(doc.title || '').trim();
       if (!id || !title) continue;
-      if (!isStrictlySunniContent(title, doc.description || '')) continue;
-      if (/koogi|كوجي|christian|coptic|church|jesus|bible/i.test(`${title} ${doc.description || ''}`)) continue;
+      if (/koogi|كوجي|christian|coptic|church|jesus|bible|shia|iran|karbala/i.test(`${title} ${doc.description || ''}`)) {
+        continue;
+      }
       items.push({
         id: `archive_${id}`,
         externalId: id,
@@ -3476,7 +3478,7 @@ app.get('/api/kids-tv/vod', async (req, res) => {
         platform: 'archive',
         downloads: doc.downloads || 0,
       });
-      if (items.length >= 16) break;
+      if (items.length >= 40) break;
     }
 
     kidsVodCache = { items, fetchedAt: Date.now() };
