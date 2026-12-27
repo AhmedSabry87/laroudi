@@ -3398,14 +3398,21 @@ app.get('/api/kids-tv/channels', async (_req, res) => {
       }
     }
 
-    // 2. Also include additional safe Sunni Quran/Islamic/Kids channels from iptv-org
+    // 2. Also include additional strictly verified Sunni Quran/Islamic channels from iptv-org
+    // Block all Christian/Coptic/non-Sunni channels (e.g. Koogi TV, Aghapy, CTV, SAT-7, etc.)
+    const BLOCKED_IPTV_RE =
+      /koogi|كوجي|coptic|قبطي|مسيحي|كنيسه|كنيسة|christian|church|jesus|christ|bible|gospel|aghapy|اغابي|ctv|sat-?7|mesat|me sat|noursat|نورسات|tele ?lumiere|alkarma|الكرمة|charity ?tv|logos|st\.? ?mark|god ?tv|daystar|ewtn|hope ?channel|3abn|tbn|alfadi|الفادي|farsi|iran|manoto|almanar|mayadeen|karbala|kauthar|ahlulbayt|الولاية|كوثر|فدك|الزهراء|ابا الفضل|الغدير|الأنوار|الانوار|حسين/i;
+
     for (const m of allM3u) {
-      if (resolved.length >= 24) break;
+      if (resolved.length >= 16) break;
       if (seenUrls.has(m.url)) continue;
+      const rawCombined = `${m.name} ${m.group} ${m.url}`;
+      if (BLOCKED_IPTV_RE.test(rawCombined)) continue;
       if (!isStrictlySunniContent(m.name, m.group) || !isNotSecularEntertainment(m.name, m.group)) continue;
       const lower = normalizeArabic(`${m.name} ${m.group}`);
+      // Require explicit Islamic/Quranic keywords (never match bare "kids"/"اطفال" alone)
       const isIslamicSafe =
-        /قران|quran|سنه|sunnah|مجد|majd|اقرا|iqra|اسلام|islam|اطفال|kids|مكه|makkah|madinah|مدينه/.test(
+        /قران|quran|سنه|sunnah|مجد|majd|اقرا|iqra|الرساله|resala|الرحمه|rahma|مكه|makkah|madinah|مدينه|نداء الاسلام|بديع|اسلام|islam/.test(
           lower
         );
       if (!isIslamicSafe) continue;
@@ -3413,7 +3420,7 @@ app.get('/api/kids-tv/channels', async (_req, res) => {
       resolved.push({
         id: `iptv_${Buffer.from(m.url).toString('base64url').slice(0, 14)}`,
         name: m.name,
-        category: /اطفال|kids|majd|مجد/.test(lower) ? 'islamic_kids' : 'quran',
+        category: /مجد|majd/.test(lower) ? 'islamic_kids' : 'quran',
         language: /[\u0600-\u06FF]/.test(m.name) ? 'ar' : 'en',
         musicFree: true,
         logo: m.logo || '/images/kids-banner.jpg',
@@ -3428,6 +3435,56 @@ app.get('/api/kids-tv/channels', async (_req, res) => {
   } catch (err) {
     console.error('iptv-org fetch error:', err?.message || err);
     return res.json({ channels: kidsTvCache.channels || [], source: 'iptv-org' });
+  }
+});
+
+// Dedicated Archive.org safe Islamic kids VOD endpoint
+let kidsVodCache = { items: null, fetchedAt: 0 };
+
+app.get('/api/kids-tv/vod', async (req, res) => {
+  const force = req.query.force === '1';
+  if (!force && kidsVodCache.items && Date.now() - kidsVodCache.fetchedAt < KIDS_TV_CACHE_TTL_MS) {
+    res.set('Cache-Control', 'public, max-age=600');
+    return res.json({ items: kidsVodCache.items, source: 'archive.org' });
+  }
+
+  try {
+    const q = '(title:("قصص" OR "كرتون" OR "الأنبياء" OR "اطفال" OR "أطفال" OR "kids" OR "prophets" OR "islamic cartoon") AND mediatype:movies)';
+    const url = `https://archive.org/advancedsearch.php?q=${encodeURIComponent(q)}&fl[]=identifier,title,description,downloads&sort[]=downloads+desc&rows=24&page=1&output=json`;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 9000);
+    const resp = await fetch(url, { signal: controller.signal });
+    clearTimeout(timeout);
+    if (!resp.ok) {
+      return res.json({ items: kidsVodCache.items || [], source: 'archive.org' });
+    }
+    const data = await resp.json();
+    const docs = Array.isArray(data?.response?.docs) ? data.response.docs : [];
+    const items = [];
+    for (const doc of docs) {
+      const id = String(doc.identifier || '').trim();
+      const title = String(doc.title || '').trim();
+      if (!id || !title) continue;
+      if (!isStrictlySunniContent(title, doc.description || '')) continue;
+      if (/koogi|كوجي|christian|coptic|church|jesus|bible/i.test(`${title} ${doc.description || ''}`)) continue;
+      items.push({
+        id: `archive_${id}`,
+        externalId: id,
+        title,
+        description: String(doc.description || '').slice(0, 180),
+        thumbnail: `https://archive.org/services/img/${encodeURIComponent(id)}`,
+        platform: 'archive',
+        downloads: doc.downloads || 0,
+      });
+      if (items.length >= 16) break;
+    }
+
+    kidsVodCache = { items, fetchedAt: Date.now() };
+    res.set('Cache-Control', 'public, max-age=600');
+    return res.json({ items, source: 'archive.org' });
+  } catch (err) {
+    console.error('Archive.org kids VOD error:', err?.message || err);
+    return res.json({ items: kidsVodCache.items || [], source: 'archive.org' });
   }
 });
 

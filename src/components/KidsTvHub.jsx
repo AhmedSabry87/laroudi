@@ -44,9 +44,28 @@ function formatSec(sec) {
   return `${m}:${String(r).padStart(2, '0')}`;
 }
 
+const SCENE_GUARD_STORAGE_KEY = 'laroudi_scene_guard_v1';
+
+function loadAllSavedSegments() {
+  try {
+    const raw = localStorage.getItem(SCENE_GUARD_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveAllSavedSegments(map) {
+  try {
+    localStorage.setItem(SCENE_GUARD_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export function KidsTvHub({ lang = 'ar' }) {
   const isAr = lang === 'ar';
-  const [subTab, setSubTab] = useState('live'); // 'live' | 'vod'
+  const [subTab, setSubTab] = useState('vod'); // 'vod' | 'live'
 
   // Live IPTV state
   const [channels, setChannels] = useState([]);
@@ -67,11 +86,20 @@ export function KidsTvHub({ lang = 'ar' }) {
   const [vodMuted, setVodMuted] = useState(false);
   const vodVideoRef = useRef(null);
 
-  // Scene Guard state
+  // Scene Guard state (persisted per video in localStorage)
   const [guardMode, setGuardMode] = useState('shield'); // 'shield' | 'skip'
-  const [segments, setSegments] = useState([
-    { id: 'demo-1', startSec: 10, endSec: 18, label: isAr ? 'مقطع تجريبي' : 'Demo segment' },
-  ]);
+  const [segmentsByVideo, setSegmentsByVideo] = useState(() => loadAllSavedSegments());
+  const currentVideoKey = selectedVod?.id || 'default';
+  const segments = segmentsByVideo[currentVideoKey] || [];
+  const updateCurrentSegments = (updater) => {
+    setSegmentsByVideo((prev) => {
+      const current = prev[currentVideoKey] || [];
+      const next = typeof updater === 'function' ? updater(current) : updater;
+      const updated = { ...prev, [currentVideoKey]: next };
+      saveAllSavedSegments(updated);
+      return updated;
+    });
+  };
   const [activeShield, setActiveShield] = useState(null); // { endSec, remaining, label }
   const [newStart, setNewStart] = useState('');
   const [newEnd, setNewEnd] = useState('');
@@ -104,21 +132,17 @@ export function KidsTvHub({ lang = 'ar' }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Load Archive.org ad-free Islamic kids cartoons when VOD tab opens
+  // Load Archive.org ad-free Islamic kids cartoons from dedicated /api/kids-tv/vod
   useEffect(() => {
-    if (subTab !== 'vod' || vodItems.length > 0) return;
+    if (vodItems.length > 0) return;
     let active = true;
     async function loadVod() {
       setLoadingVod(true);
       try {
-        const res = await fetch(
-          `/api/discover?section=kids&q=${encodeURIComponent('قصص الأنبياء للأطفال')}&page=1&kidsOnly=1`
-        );
+        const res = await fetch('/api/kids-tv/vod');
         if (!res.ok) return;
         const data = await res.json();
-        const items = (Array.isArray(data.items) ? data.items : []).filter(
-          (item) => item.platform === 'archive'
-        );
+        const items = Array.isArray(data.items) ? data.items : [];
         if (active) {
           setVodItems(items);
           if (items.length > 0) {
@@ -135,7 +159,7 @@ export function KidsTvHub({ lang = 'ar' }) {
     return () => {
       active = false;
     };
-  }, [subTab, vodItems.length]);
+  }, [vodItems.length]);
 
   // Attach HLS player for Live Channels
   useEffect(() => {
@@ -265,7 +289,7 @@ export function KidsTvHub({ lang = 'ar' }) {
     const s = Number(newStart);
     const end = Number(newEnd);
     if (!Number.isFinite(s) || !Number.isFinite(end) || end <= s || s < 0) return;
-    setSegments((prev) => [
+    updateCurrentSegments((prev) => [
       ...prev,
       {
         id: `seg-${Date.now()}`,
@@ -284,7 +308,7 @@ export function KidsTvHub({ lang = 'ar' }) {
     if (!video) return;
     const start = Math.floor(video.currentTime) + 1;
     const end = start + 8;
-    setSegments((prev) => [
+    updateCurrentSegments((prev) => [
       ...prev.filter((x) => x.id !== 'quick-test'),
       { id: 'quick-test', startSec: start, endSec: end, label: isAr ? 'اختبار الحماية' : 'Guard test' },
     ]);
@@ -552,7 +576,7 @@ export function KidsTvHub({ lang = 'ar' }) {
                     </span>
                     <button
                       type="button"
-                      onClick={() => setSegments((prev) => prev.filter((x) => x.id !== seg.id))}
+                      onClick={() => updateCurrentSegments((prev) => prev.filter((x) => x.id !== seg.id))}
                       aria-label={isAr ? 'حذف' : 'Remove'}
                     >
                       <Trash2 size={14} />
