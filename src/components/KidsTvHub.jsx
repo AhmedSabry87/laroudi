@@ -134,9 +134,14 @@ export function KidsTvHub({ lang = 'ar' }) {
   const [newEnd, setNewEnd] = useState('');
   const [newLabel, setNewLabel] = useState('');
 
-  // Local-only direct stream URL (never sent to server)
+  // Local-only M3U / direct stream tab state (never sent to server)
   const [customUrlInput, setCustomUrlInput] = useState('');
-  const [customStreamActive, setCustomStreamActive] = useState(false);
+  const [localItems, setLocalItems] = useState([]);
+  const [selectedLocal, setSelectedLocal] = useState(null);
+  const [localLoading, setLocalLoading] = useState(false);
+  const [localError, setLocalError] = useState('');
+  const [localMuted, setLocalMuted] = useState(false);
+  const localVideoRef = useRef(null);
 
   // Modern Islamic kids cartoons (YouTube official safe sources)
   const [modernItems, setModernItems] = useState([]);
@@ -397,41 +402,57 @@ export function KidsTvHub({ lang = 'ar' }) {
   const handlePlayCustomUrl = async (e) => {
     e.preventDefault();
     const trimmed = customUrlInput.trim();
-    if (!/^https?:\/\//i.test(trimmed)) return;
+    setLocalError('');
     setActiveShield(null);
 
+    if (!/^https?:\/\//i.test(trimmed)) {
+      setLocalError(isAr ? 'الرجاء إدخال رابط صحيح يبدأ بـ http:// أو https://' : 'Please enter a valid http(s) URL.');
+      return;
+    }
+
     if (/\.m3u(\?.*)?$/i.test(trimmed) && !/\.m3u8(\?.*)?$/i.test(trimmed)) {
-      setVodLoadingStream(true);
+      setLocalLoading(true);
+      setLocalItems([]);
+      setSelectedLocal(null);
       try {
         const res = await fetch(trimmed);
-        if (!res.ok) throw new Error('Failed to fetch M3U');
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
         const text = await res.text();
         const parsed = parseClientM3u(text);
-        if (parsed.length > 0) {
-          setVodItems(parsed);
-          setSelectedVod(parsed[0]);
-          setVodStreamUrl(parsed[0].directUrl);
-          setCustomStreamActive(true);
-          setSubTab('vod');
+        if (parsed.length === 0) {
+          setLocalError(
+            isAr
+              ? 'تم فتح الملف لكن لم يتم العثور على روابط فيديو بداخله (#EXTINF).'
+              : 'Playlist fetched, but no playable links were found inside.'
+          );
           return;
         }
-      } catch {
-        // Fall through to showing error if CORS blocks it
+        setLocalItems(parsed);
+        setSelectedLocal(parsed[0]);
+        setSubTab('local');
+      } catch (err) {
+        setLocalError(
+          isAr
+            ? `تعذر قراءة قائمة M3U مباشرة من المتصفح (غالباً بسبب حظر CORS من السيرفر المستضيف). (${err?.message || 'Error'})`
+            : `Could not fetch M3U playlist directly in browser (likely CORS blocked by host). (${err?.message || 'Error'})`
+        );
       } finally {
-        setVodLoadingStream(false);
+        setLocalLoading(false);
       }
       return;
     }
 
-    setSelectedVod({
+    const item = {
       id: `local_${trimmed.slice(0, 48)}`,
-      title: isAr ? 'رابط محلي مباشر' : 'Local Direct Stream',
+      title: trimmed.split('/').pop() || (isAr ? 'رابط محلي مباشر' : 'Local Direct Stream'),
       directUrl: trimmed,
       platform: 'local',
-    });
-    setVodStreamUrl(trimmed);
-    setCustomStreamActive(true);
-    setSubTab('vod');
+    };
+    setLocalItems([item]);
+    setSelectedLocal(item);
+    setSubTab('local');
   };
 
   return (
@@ -483,30 +504,134 @@ export function KidsTvHub({ lang = 'ar' }) {
             <Tv size={16} />
             <span>{isAr ? 'قنوات مباشرة (iptv-org)' : 'Live TV (iptv-org)'}</span>
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === 'local'}
+            className={`kids-tv-tab ${subTab === 'local' ? 'active' : ''}`}
+            onClick={() => setSubTab('local')}
+          >
+            <Play size={16} />
+            <span>{isAr ? 'قائمتي المحلية (M3U)' : 'My Local M3U'}</span>
+          </button>
         </div>
       </div>
 
-      {/* Local-only direct stream URL bar (runs strictly in browser, never sent to server) */}
-      <form className="kids-tv-segment-form" onSubmit={handlePlayCustomUrl} style={{ marginBottom: 4 }}>
-        <input
-          type="url"
-          placeholder={
-            isAr
-              ? 'رابط مباشر محلي (MP4 أو M3U8) — يعمل في متصفحك فقط ولا يُرسل للسيرفر'
-              : 'Local direct URL (MP4 or M3U8) — plays in your browser only, never sent to server'
-          }
-          value={customUrlInput}
-          onChange={(e) => setCustomUrlInput(e.target.value)}
-          style={{ flex: '1 1 300px' }}
-          required
-        />
-        <button type="submit" className="btn btn-primary">
-          <Play size={15} />
-          <span>{isAr ? 'تشغيل محلي مع الحماية' : 'Play Locally'}</span>
-        </button>
-      </form>
+      {subTab === 'local' ? (
+        <div className="kids-tv-layout">
+          <div className="kids-tv-player-panel">
+            <form className="kids-tv-segment-form" onSubmit={handlePlayCustomUrl}>
+              <input
+                type="url"
+                placeholder={
+                  isAr
+                    ? 'ضع رابط .m3u أو .m3u8 أو .mp4 هنا (يعمل محلياً في متصفحك فقط)'
+                    : 'Paste .m3u, .m3u8, or .mp4 URL here (plays locally in your browser only)'
+                }
+                value={customUrlInput}
+                onChange={(e) => setCustomUrlInput(e.target.value)}
+                style={{ flex: '1 1 280px' }}
+                required
+              />
+              <button type="submit" className="btn btn-primary" disabled={localLoading}>
+                <Play size={15} />
+                <span>{localLoading ? (isAr ? 'جاري التحميل...' : 'Loading...') : isAr ? 'تحميل وتشغيل' : 'Load & Play'}</span>
+              </button>
+            </form>
 
-      {subTab === 'modern' ? (
+            {localError && (
+              <div className="auth-alert" role="alert" style={{ marginBottom: 4 }}>
+                <AlertCircle size={18} />
+                <span>{localError}</span>
+              </div>
+            )}
+
+            <div className="kids-tv-video-frame">
+              {selectedLocal?.directUrl ? (
+                <video
+                  ref={localVideoRef}
+                  src={selectedLocal.directUrl}
+                  controls
+                  autoPlay
+                  playsInline
+                  muted={localMuted}
+                  className="kids-tv-video"
+                />
+              ) : (
+                <div className="kids-tv-overlay-error">
+                  <Play size={28} />
+                  <p>
+                    {localLoading
+                      ? isAr
+                        ? 'جاري قراءة القائمة...'
+                        : 'Loading playlist...'
+                      : isAr
+                        ? 'ضع رابط .m3u أو .mp4 في الخانة بالأعلى واضغط «تحميل وتشغيل»'
+                        : 'Paste an .m3u or .mp4 URL above and click Load & Play'}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {selectedLocal && (
+              <div className="kids-tv-controls-bar">
+                <div>
+                  <strong className="kids-tv-now-playing">{selectedLocal.title}</strong>
+                  <span className="kids-tv-channel-tag">
+                    {isAr ? 'تشغيل محلي في المتصفح فقط' : 'Local browser-only playback'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className={`btn btn-secondary ${localMuted ? 'btn-emerald' : ''}`}
+                  onClick={() => setLocalMuted((m) => !m)}
+                >
+                  {localMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+                  <span>
+                    {localMuted ? (isAr ? 'الصوت مكتوم' : 'Muted') : isAr ? 'كتم الصوت' : 'Mute'}
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          <aside className="kids-tv-sidebar">
+            <h2 className="kids-tv-sidebar-title">
+              {isAr ? `عناصر القائمة المحلية (${localItems.length})` : `Local Playlist (${localItems.length})`}
+            </h2>
+            {localItems.length === 0 && !localLoading && (
+              <p className="kids-tv-muted-text">
+                {isAr ? 'لم يتم تحميل أي قائمة بعد.' : 'No playlist loaded yet.'}
+              </p>
+            )}
+            <div className="kids-tv-channel-list">
+              {localItems.map((item) => {
+                const isSelected = selectedLocal?.id === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`kids-tv-channel-item ${isSelected ? 'active' : ''}`}
+                    onClick={() => setSelectedLocal(item)}
+                  >
+                    {item.thumbnail ? (
+                      <img src={item.thumbnail} alt={item.title} className="kids-tv-channel-logo" loading="lazy" />
+                    ) : (
+                      <div className="kids-tv-channel-logo placeholder">
+                        <Film size={16} />
+                      </div>
+                    )}
+                    <div className="kids-tv-channel-meta">
+                      <span className="name">{item.title}</span>
+                      <span className="group">M3U / Local</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
+        </div>
+      ) : subTab === 'modern' ? (
         <div className="kids-tv-layout">
           <div className="kids-tv-player-panel">
             <div className="kids-tv-video-frame">
