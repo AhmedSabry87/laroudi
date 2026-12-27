@@ -716,7 +716,7 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
         id: `pl_${Date.now()}`,
         alias,
         type: 'file',
-        items: parsed.slice(0, 300),
+        items: parsed,
         count: parsed.length,
         savedAt: Date.now(),
       });
@@ -1110,16 +1110,26 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
                 )}
 
                 {filteredLocalItems.length > localVisibleCount && (
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    style={{ width: '100%', height: 34, fontSize: '0.8rem' }}
-                    onClick={() => setLocalVisibleCount((c) => c + 300)}
-                  >
-                    {isAr
-                      ? `عرض 300 إضافية (المعروض: ${localVisibleCount} من ${filteredLocalItems.length})`
-                      : `Load +300 (${localVisibleCount} / ${filteredLocalItems.length})`}
-                  </button>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      style={{ flex: 1, height: 34, fontSize: '0.78rem' }}
+                      onClick={() => setLocalVisibleCount((c) => c + 300)}
+                    >
+                      {isAr
+                        ? `عرض +300 (${localVisibleCount} / ${filteredLocalItems.length})`
+                        : `+300 (${localVisibleCount} / ${filteredLocalItems.length})`}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ height: 34, fontSize: '0.78rem' }}
+                      onClick={() => setLocalVisibleCount(filteredLocalItems.length)}
+                    >
+                      {isAr ? 'الكل' : 'All'}
+                    </button>
+                  </div>
                 )}
               </div>
             )}
