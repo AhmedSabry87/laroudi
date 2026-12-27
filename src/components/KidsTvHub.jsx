@@ -297,6 +297,83 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
   const [loadingModern, setLoadingModern] = useState(false);
   const [selectedModern, setSelectedModern] = useState(null);
 
+  // PIN-locked Kids YouTube tab (Parents only)
+  const ytPinStorageKey = `laroudi_yt_kids_pin_${userId || 'guest'}`;
+  const [ytSavedPin, setYtSavedPin] = useState(() => {
+    try {
+      return localStorage.getItem(`laroudi_yt_kids_pin_${userId || 'guest'}`) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [ytUnlocked, setYtUnlocked] = useState(false);
+  const [ytPinInput, setYtPinInput] = useState('');
+  const [ytPinError, setYtPinError] = useState('');
+  const [ytSearchQuery, setYtSearchQuery] = useState('قصص أطفال إسلامية');
+  const [ytItems, setYtItems] = useState([]);
+  const [ytLoading, setYtLoading] = useState(false);
+  const [selectedYt, setSelectedYt] = useState(null);
+
+  useEffect(() => {
+    try {
+      setYtSavedPin(localStorage.getItem(ytPinStorageKey) || '');
+    } catch {
+      setYtSavedPin('');
+    }
+    setYtUnlocked(false);
+  }, [ytPinStorageKey]);
+
+  const handleYtSearch = async (queryText) => {
+    const q = String(queryText ?? ytSearchQuery).trim() || 'قصص أطفال إسلامية';
+    setYtLoading(true);
+    try {
+      const res = await fetch(
+        `/api/discover?section=kids&q=${encodeURIComponent(q)}&page=1&kidsOnly=1`
+      );
+      if (!res.ok) return;
+      const data = await res.json();
+      const list = (Array.isArray(data.items) ? data.items : []).filter(
+        (item) => item.platform === 'youtube' && (item.externalId || item.id)
+      );
+      setYtItems(list);
+      if (list.length > 0) setSelectedYt(list[0]);
+    } catch {
+      // Non-blocking
+    } finally {
+      setYtLoading(false);
+    }
+  };
+
+  const handleYtPinSubmit = (e) => {
+    e.preventDefault();
+    const cleaned = ytPinInput.trim();
+    if (cleaned.length < 4) {
+      setYtPinError(isAr ? 'الرقم السري يجب أن يكون 4 أرقام على الأقل.' : 'PIN must be at least 4 digits.');
+      return;
+    }
+    if (!ytSavedPin) {
+      try {
+        localStorage.setItem(ytPinStorageKey, cleaned);
+      } catch {
+        // Ignore
+      }
+      setYtSavedPin(cleaned);
+      setYtUnlocked(true);
+      setYtPinInput('');
+      setYtPinError('');
+      if (ytItems.length === 0) handleYtSearch();
+      return;
+    }
+    if (cleaned !== ytSavedPin) {
+      setYtPinError(isAr ? 'الرقم السري غير صحيح. حاول مرة أخرى.' : 'Incorrect PIN. Please try again.');
+      return;
+    }
+    setYtUnlocked(true);
+    setYtPinInput('');
+    setYtPinError('');
+    if (ytItems.length === 0) handleYtSearch();
+  };
+
   // Load IPTV-org filtered Islamic kids channels
   const fetchChannels = async () => {
     setLoadingChannels(true);
@@ -824,10 +901,176 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
             <Play size={16} />
             <span>{isAr ? 'قائمتي المحلية (M3U)' : 'My Local M3U'}</span>
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === 'yt_parents'}
+            className={`kids-tv-tab ${subTab === 'yt_parents' ? 'active' : ''}`}
+            onClick={() => setSubTab('yt_parents')}
+          >
+            <ShieldCheck size={16} />
+            <span>
+              {isAr
+                ? ytUnlocked
+                  ? 'يوتيوب الأطفال (مفتوح)'
+                  : 'يوتيوب الأطفال 🔒'
+                : ytUnlocked
+                  ? 'Kids YouTube (Open)'
+                  : 'Kids YouTube 🔒'}
+            </span>
+          </button>
         </div>
       </div>
 
-      {subTab === 'local' ? (
+      {subTab === 'yt_parents' ? (
+        !ytUnlocked ? (
+          <div
+            className="kids-tv-segments-box"
+            style={{ maxWidth: 460, margin: '20px auto', textAlign: 'center', padding: 24 }}
+          >
+            <ShieldCheck size={36} style={{ color: '#fbbf24', marginBottom: 10 }} />
+            <h2 style={{ margin: '0 0 8px' }}>
+              {isAr ? 'قسم يوتيوب الأطفال مقفول للأهل' : 'Kids YouTube Locked for Parents'}
+            </h2>
+            <p className="kids-tv-muted-text" style={{ marginBottom: 16 }}>
+              {!ytSavedPin
+                ? isAr
+                  ? 'عيّن رقماً سرياً (4 أرقام على الأقل) لفتح هذا القسم والتحكم فيه.'
+                  : 'Set a 4+ digit PIN to lock and unlock this section.'
+                : isAr
+                  ? 'أدخل الرقم السري الخاص بالأهل لفتح قسم يوتيوب الأطفال.'
+                  : 'Enter your parents PIN to unlock Kids YouTube.'}
+            </p>
+            <form
+              onSubmit={handleYtPinSubmit}
+              style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}
+            >
+              <input
+                type="password"
+                inputMode="numeric"
+                placeholder={isAr ? 'الرقم السري (4 أرقام)' : 'PIN (4+ digits)'}
+                value={ytPinInput}
+                onChange={(e) => setYtPinInput(e.target.value)}
+                style={{
+                  width: 170,
+                  height: 40,
+                  borderRadius: 10,
+                  border: '1px solid var(--border-subtle)',
+                  background: 'rgba(0,0,0,0.4)',
+                  color: 'var(--text-primary)',
+                  textAlign: 'center',
+                  fontSize: '1rem',
+                  letterSpacing: '0.2em',
+                }}
+                required
+              />
+              <button type="submit" className="btn btn-primary">
+                <span>{!ytSavedPin ? (isAr ? 'حفظ وفتح' : 'Set & Unlock') : isAr ? 'فتح' : 'Unlock'}</span>
+              </button>
+            </form>
+            {ytPinError && (
+              <p className="kids-tv-error-text" style={{ marginTop: 10 }}>
+                {ytPinError}
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="kids-tv-layout">
+            <div className="kids-tv-player-panel">
+              <div className="kids-tv-segment-form" style={{ marginBottom: 4 }}>
+                <input
+                  type="search"
+                  placeholder={isAr ? 'ابحث في يوتيوب الأطفال الآمن...' : 'Search safe Kids YouTube...'}
+                  value={ytSearchQuery}
+                  onChange={(e) => setYtSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleYtSearch(ytSearchQuery);
+                    }
+                  }}
+                  style={{ flex: '1 1 220px' }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => handleYtSearch(ytSearchQuery)}
+                  disabled={ytLoading}
+                >
+                  <span>{ytLoading ? (isAr ? 'جاري البحث...' : 'Searching...') : isAr ? 'بحث' : 'Search'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setYtUnlocked(false)}
+                >
+                  <span>{isAr ? 'قفل التاب 🔒' : 'Lock Tab 🔒'}</span>
+                </button>
+              </div>
+
+              <div className="kids-tv-video-frame">
+                {selectedYt ? (
+                  <iframe
+                    title={selectedYt.title}
+                    src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(
+                      selectedYt.externalId || selectedYt.id
+                    )}?rel=0&modestbranding=1`}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                    style={{ width: '100%', height: '100%', border: 0 }}
+                  />
+                ) : (
+                  <div className="kids-tv-overlay-error">
+                    <Play size={28} />
+                    <p>{ytLoading ? (isAr ? 'جاري التحميل...' : 'Loading...') : isAr ? 'اختر فيديو من القائمة' : 'Select a video'}</p>
+                  </div>
+                )}
+              </div>
+              {selectedYt && (
+                <div className="kids-tv-controls-bar">
+                  <div>
+                    <strong className="kids-tv-now-playing">{selectedYt.title}</strong>
+                    <span className="kids-tv-channel-tag">
+                      {selectedYt.channelTitle || 'YouTube'}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <aside className="kids-tv-sidebar">
+              <h2 className="kids-tv-sidebar-title">
+                {isAr ? `يوتيوب الأطفال (${ytItems.length})` : `Kids YouTube (${ytItems.length})`}
+              </h2>
+              <div className="kids-tv-channel-list">
+                {ytItems.map((item) => {
+                  const isSelected = selectedYt?.id === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`kids-tv-channel-item ${isSelected ? 'active' : ''}`}
+                      onClick={() => setSelectedYt(item)}
+                    >
+                      {item.thumbnail ? (
+                        <img src={item.thumbnail} alt={item.title} className="kids-tv-channel-logo" loading="lazy" />
+                      ) : (
+                        <div className="kids-tv-channel-logo placeholder">
+                          <Play size={16} />
+                        </div>
+                      )}
+                      <div className="kids-tv-channel-meta">
+                        <span className="name">{item.title}</span>
+                        <span className="group">{item.channelTitle || 'YouTube'}</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </aside>
+          </div>
+        )
+      ) : subTab === 'local' ? (
         <div className="kids-tv-layout">
           <div className="kids-tv-player-panel">
             <form className="kids-tv-segment-form" onSubmit={handlePlayCustomUrl}>
