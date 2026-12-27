@@ -51,11 +51,31 @@ export function Header({
   onSignOut,
 }) {
   const [scholarsOpen, setScholarsOpen] = useState(false);
+  const [kidsOpen, setKidsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [alignEnd, setAlignEnd] = useState(false);
   const scholarsMenuRef = useRef(null);
+  const kidsMenuRef = useRef(null);
   const moreMenuRef = useRef(null);
   const submenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!kidsOpen) return;
+    const handlePointerDown = (e) => {
+      if (kidsMenuRef.current && !kidsMenuRef.current.contains(e.target)) {
+        setKidsOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setKidsOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [kidsOpen]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -109,7 +129,6 @@ export function Header({
   const navItems = [
     { id: 'home', label: t.navHome, icon: Home, disabled: kidsLockEnabled },
     { id: 'kids', label: t.navKids, icon: Baby, disabled: false },
-    { id: 'kids_tv', label: lang === 'ar' ? 'كيدز TV' : 'Kids TV', icon: Tv, disabled: false },
     { id: 'adults', label: t.navAdults, icon: Users, disabled: kidsLockEnabled },
     { id: 'family', label: t.navFamily, icon: HeartHandshake, disabled: kidsLockEnabled },
     { id: 'audio', label: t.navAudio, icon: Headphones, disabled: false },
@@ -137,6 +156,75 @@ export function Header({
           {navItems.map((item) => {
             if (item.disabled) return null;
             const Icon = item.icon;
+            if (item.id === 'kids') {
+              const kidsActive = activeSection === 'kids' || activeSection === 'kids_tv';
+              return (
+                <div key={item.id} className="nav-dropdown-wrap" ref={kidsMenuRef}>
+                  <button
+                    type="button"
+                    id="nav-kids"
+                    className={`nav-item ${kidsActive ? 'active' : ''}`}
+                    aria-haspopup="menu"
+                    aria-expanded={kidsOpen}
+                    onClick={() => setKidsOpen((prev) => !prev)}
+                  >
+                    <Icon size={16} />
+                    <span>{item.label}</span>
+                    <ChevronDown
+                      size={14}
+                      className={`submenu-chevron ${kidsOpen ? 'open' : ''}`}
+                    />
+                  </button>
+
+                  {kidsOpen && (
+                    <div
+                      className="scholars-submenu header-submenu"
+                      role="menu"
+                      aria-label={t.navKids}
+                      style={{ width: 240 }}
+                    >
+                      <div className="scholars-submenu-header">
+                        <span>{t.navKids}</span>
+                      </div>
+                      <div className="scholars-submenu-list">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          id="nav-kids-main"
+                          className={`scholars-submenu-item ${activeSection === 'kids' ? 'active' : ''}`}
+                          onClick={() => {
+                            onSelectSection('kids');
+                            setKidsOpen(false);
+                          }}
+                        >
+                          <Baby size={16} />
+                          <span className="scholar-item-name">
+                            {lang === 'ar' ? 'محتوى الأطفال' : 'Kids Content'}
+                          </span>
+                          {activeSection === 'kids' && <Check size={14} className="scholar-item-check" />}
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          id="nav-kids-tv"
+                          className={`scholars-submenu-item ${activeSection === 'kids_tv' ? 'active' : ''}`}
+                          onClick={() => {
+                            onSelectSection('kids_tv');
+                            setKidsOpen(false);
+                          }}
+                        >
+                          <Tv size={16} />
+                          <span className="scholar-item-name">
+                            {lang === 'ar' ? 'كيدز TV (بث + حماية)' : 'Kids TV (Live + Guard)'}
+                          </span>
+                          {activeSection === 'kids_tv' && <Check size={14} className="scholar-item-check" />}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            }
             return (
               <React.Fragment key={item.id}>
                 <button

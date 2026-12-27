@@ -63,6 +63,35 @@ function saveAllSavedSegments(map) {
   }
 }
 
+function parseClientM3u(text = '') {
+  const lines = String(text).split(/\r?\n/);
+  const items = [];
+  let current = null;
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (line.startsWith('#EXTINF:')) {
+      const commaIdx = line.lastIndexOf(',');
+      const title = commaIdx !== -1 ? line.slice(commaIdx + 1).trim() : 'Video';
+      const logoMatch = line.match(/tvg-logo="([^"]+)"/);
+      current = {
+        title,
+        thumbnail: logoMatch?.[1] || '',
+      };
+    } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
+      items.push({
+        id: `local_${items.length}_${line.slice(0, 24)}`,
+        title: current?.title || line.split('/').pop() || 'Local Stream',
+        thumbnail: current?.thumbnail || '',
+        directUrl: line,
+        platform: 'local',
+      });
+      current = null;
+    }
+  }
+  return items;
+}
+
 export function KidsTvHub({ lang = 'ar' }) {
   const isAr = lang === 'ar';
   const [subTab, setSubTab] = useState('vod'); // 'vod' | 'live'
@@ -233,9 +262,16 @@ export function KidsTvHub({ lang = 'ar' }) {
     };
   }, [subTab, selectedChannel, isAr]);
 
-  // Load direct MP4 stream for selected Archive.org VOD item
+  // Load direct MP4 stream for selected Archive.org VOD item (or local playlist item)
   useEffect(() => {
-    if (subTab !== 'vod' || !selectedVod || selectedVod.platform === 'local') return;
+    if (subTab !== 'vod' || !selectedVod) return;
+    if (selectedVod.platform === 'local') {
+      if (selectedVod.directUrl) {
+        setVodStreamUrl(selectedVod.directUrl);
+        setActiveShield(null);
+      }
+      return;
+    }
     let active = true;
     async function loadMeta() {
       setVodLoadingStream(true);
@@ -358,18 +394,43 @@ export function KidsTvHub({ lang = 'ar' }) {
     };
   }, [subTab, modernItems.length]);
 
-  const handlePlayCustomUrl = (e) => {
+  const handlePlayCustomUrl = async (e) => {
     e.preventDefault();
     const trimmed = customUrlInput.trim();
     if (!/^https?:\/\//i.test(trimmed)) return;
+    setActiveShield(null);
+
+    if (/\.m3u(\?.*)?$/i.test(trimmed) && !/\.m3u8(\?.*)?$/i.test(trimmed)) {
+      setVodLoadingStream(true);
+      try {
+        const res = await fetch(trimmed);
+        if (!res.ok) throw new Error('Failed to fetch M3U');
+        const text = await res.text();
+        const parsed = parseClientM3u(text);
+        if (parsed.length > 0) {
+          setVodItems(parsed);
+          setSelectedVod(parsed[0]);
+          setVodStreamUrl(parsed[0].directUrl);
+          setCustomStreamActive(true);
+          setSubTab('vod');
+          return;
+        }
+      } catch {
+        // Fall through to showing error if CORS blocks it
+      } finally {
+        setVodLoadingStream(false);
+      }
+      return;
+    }
+
     setSelectedVod({
       id: `local_${trimmed.slice(0, 48)}`,
       title: isAr ? 'رابط محلي مباشر' : 'Local Direct Stream',
+      directUrl: trimmed,
       platform: 'local',
     });
     setVodStreamUrl(trimmed);
     setCustomStreamActive(true);
-    setActiveShield(null);
     setSubTab('vod');
   };
 
