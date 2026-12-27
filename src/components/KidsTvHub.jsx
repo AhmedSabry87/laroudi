@@ -167,7 +167,63 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
   const [localLoading, setLocalLoading] = useState(false);
   const [localError, setLocalError] = useState('');
   const [localMuted, setLocalMuted] = useState(false);
+  const [localMusicReduce, setLocalMusicReduce] = useState(false);
   const localVideoRef = useRef(null);
+  const localAudioCtxRef = useRef(null);
+  const localSourceRef = useRef(null);
+  const localFiltersRef = useRef(null);
+
+  const toggleLocalMusicReduce = () => {
+    const video = localVideoRef.current;
+    if (!video) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!localAudioCtxRef.current) {
+        const ctx = new AudioCtx();
+        const source = ctx.createMediaElementSource(video);
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 180;
+        const peak = ctx.createBiquadFilter();
+        peak.type = 'peaking';
+        peak.frequency.value = 1800;
+        peak.Q.value = 1.0;
+        peak.gain.value = 5;
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 3800;
+        localAudioCtxRef.current = ctx;
+        localSourceRef.current = source;
+        localFiltersRef.current = { hp, peak, lp };
+      }
+      const ctx = localAudioCtxRef.current;
+      const source = localSourceRef.current;
+      const { hp, peak, lp } = localFiltersRef.current;
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+
+      const nextOn = !localMusicReduce;
+      source.disconnect();
+      hp.disconnect();
+      peak.disconnect();
+      lp.disconnect();
+      if (nextOn) {
+        source.connect(hp);
+        hp.connect(peak);
+        peak.connect(lp);
+        lp.connect(ctx.destination);
+      } else {
+        source.connect(ctx.destination);
+      }
+      setLocalMusicReduce(nextOn);
+    } catch {
+      setLocalError(
+        isAr
+          ? 'تعذر تفعيل فلتر عزل الموسيقى على هذا البث (قد يكون محظوراً بـ CORS).'
+          : 'Could not enable music-reduce filter on this stream (likely CORS-restricted).'
+      );
+    }
+  };
 
   // Reload saved playlists whenever the signed-in account changes
   useEffect(() => {
@@ -1271,6 +1327,27 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
                       </button>
                     </>
                   )}
+                  <button
+                    type="button"
+                    className={`btn btn-secondary ${localMusicReduce ? 'btn-emerald' : ''}`}
+                    onClick={toggleLocalMusicReduce}
+                    title={
+                      isAr
+                        ? 'فلتر Web Audio لتقليل الموسيقى وإبراز صوت الكلام'
+                        : 'Web Audio filter to reduce music and boost speech'
+                    }
+                  >
+                    <Volume2 size={16} />
+                    <span>
+                      {localMusicReduce
+                        ? isAr
+                          ? 'عزل الموسيقى: مفعّل'
+                          : 'Music Reduce: ON'
+                        : isAr
+                          ? 'عزل الموسيقى (تجريبي)'
+                          : 'Reduce Music'}
+                    </span>
+                  </button>
                   <button
                     type="button"
                     className={`btn btn-secondary ${localMuted ? 'btn-emerald' : ''}`}
