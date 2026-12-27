@@ -810,7 +810,12 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
 
   const handleLoadSavedPlaylist = async (pl) => {
     setLocalError('');
-    if (pl.url && (pl.type === 'url' || !Array.isArray(pl.items) || pl.items.length === 0)) {
+    const isTruncated =
+      Array.isArray(pl.items) && pl.count && pl.items.length < pl.count;
+    if (
+      pl.url &&
+      (pl.type === 'url' || !Array.isArray(pl.items) || pl.items.length === 0 || isTruncated)
+    ) {
       setCustomUrlInput(pl.url);
       setLocalLoading(true);
       try {
@@ -821,6 +826,7 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
         if (parsed.length > 0) {
           setLocalItems(parsed);
           setSelectedLocal(parsed[0]);
+          setLocalVisibleCount(300);
           setSubTab('local');
           return;
         }
