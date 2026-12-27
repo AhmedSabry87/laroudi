@@ -267,6 +267,75 @@ export function KidsTvHub({ lang = 'ar' }) {
     };
   }, [subTab, selectedChannel, isAr]);
 
+  // Attach HLS player (or direct MP4) for the Local M3U tab
+  useEffect(() => {
+    if (subTab !== 'local' || !selectedLocal?.directUrl || !localVideoRef.current) return;
+    const video = localVideoRef.current;
+    const url = selectedLocal.directUrl;
+    setLocalError('');
+
+    if (hlsInstanceRef.current) {
+      hlsInstanceRef.current.destroy();
+      hlsInstanceRef.current = null;
+    }
+
+    const isHls = /\.m3u8(\?.*)?$/i.test(url) || (!/\.(mp4|webm|ogg)(\?.*)?$/i.test(url) && /m3u8|hls|stream/i.test(url));
+    if (!isHls) {
+      video.src = url;
+      video.play().catch(() => {});
+      return;
+    }
+
+    let cancelled = false;
+    const attach = async () => {
+      if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = url;
+        video.play().catch(() => {});
+        return;
+      }
+      try {
+        const Hls = await loadHlsLibrary();
+        if (cancelled || !localVideoRef.current) return;
+        if (Hls && Hls.isSupported()) {
+          const hls = new Hls({ enableWorker: true, lowLatencyMode: true });
+          hlsInstanceRef.current = hls;
+          hls.loadSource(url);
+          hls.attachMedia(video);
+          hls.on(Hls.Events.MANIFEST_PARSED, () => {
+            video.play().catch(() => {});
+          });
+          hls.on(Hls.Events.ERROR, (_, data) => {
+            if (data?.fatal) {
+              setLocalError(
+                isAr
+                  ? 'تعذر تشغيل هذا البث في المتصفح (قد يكون محجوب جغرافياً Geo-blocked أو محظور بـ CORS).'
+                  : 'Could not play this stream in the browser (may be geo-blocked or CORS-restricted).'
+              );
+            }
+          });
+        } else {
+          video.src = url;
+        }
+      } catch {
+        if (!cancelled) {
+          setLocalError(
+            isAr ? 'تعذر تشغيل مشغل HLS على هذا المتصفح.' : 'Could not initialize HLS player in this browser.'
+          );
+        }
+      }
+    };
+
+    attach();
+
+    return () => {
+      cancelled = true;
+      if (hlsInstanceRef.current) {
+        hlsInstanceRef.current.destroy();
+        hlsInstanceRef.current = null;
+      }
+    };
+  }, [subTab, selectedLocal, isAr]);
+
   // Load direct MP4 stream for selected Archive.org VOD item (or local playlist item)
   useEffect(() => {
     if (subTab !== 'vod' || !selectedVod) return;
@@ -590,7 +659,6 @@ export function KidsTvHub({ lang = 'ar' }) {
               {selectedLocal?.directUrl ? (
                 <video
                   ref={localVideoRef}
-                  src={selectedLocal.directUrl}
                   controls
                   autoPlay
                   playsInline
