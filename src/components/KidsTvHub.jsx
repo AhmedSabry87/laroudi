@@ -74,15 +74,18 @@ function parseClientM3u(text = '') {
       const commaIdx = line.lastIndexOf(',');
       const title = commaIdx !== -1 ? line.slice(commaIdx + 1).trim() : 'Video';
       const logoMatch = line.match(/tvg-logo="([^"]+)"/);
+      const groupMatch = line.match(/group-title="([^"]+)"/);
       current = {
         title,
         thumbnail: logoMatch?.[1] || '',
+        group: groupMatch?.[1]?.trim() || 'عام',
       };
     } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
       items.push({
         id: `local_${items.length}_${line.slice(0, 24)}`,
         title: current?.title || line.split('/').pop() || 'Local Stream',
         thumbnail: current?.thumbnail || '',
+        group: current?.group || 'عام',
         directUrl: line,
         platform: 'local',
       });
@@ -186,6 +189,90 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
       persistSavedPlaylists(userId, next);
       return next;
     });
+  };
+
+  const renameSavedPlaylist = (id) => {
+    const target = savedPlaylists.find((p) => p.id === id);
+    if (!target) return;
+    const nextName = window.prompt(
+      isAr ? 'اكتب الاسم الجديد للقائمة:' : 'Enter new playlist name:',
+      target.alias
+    );
+    if (!nextName || !nextName.trim()) return;
+    setSavedPlaylists((prev) => {
+      const next = prev.map((p) => (p.id === id ? { ...p, alias: nextName.trim() } : p));
+      persistSavedPlaylists(userId, next);
+      return next;
+    });
+  };
+
+  // Large M3U search, category, health check & pagination
+  const [localSearch, setLocalSearch] = useState('');
+  const [localCategory, setLocalCategory] = useState('all');
+  const [localHealthFilter, setLocalHealthFilter] = useState('all'); // 'all' | 'working' | 'broken'
+  const [localHealthMap, setLocalHealthMap] = useState({});
+  const [checkingHealth, setCheckingHealth] = useState(false);
+  const [localVisibleCount, setLocalVisibleCount] = useState(80);
+
+  const localCategories = useMemo(() => {
+    const counts = new Map();
+    for (const item of localItems) {
+      const g = item.group || 'عام';
+      counts.set(g, (counts.get(g) || 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 60);
+  }, [localItems]);
+
+  const filteredLocalItems = useMemo(() => {
+    const q = localSearch.trim().toLowerCase();
+    return localItems.filter((item) => {
+      if (localCategory !== 'all' && (item.group || 'عام') !== localCategory) return false;
+      if (localHealthFilter === 'working' && localHealthMap[item.id] !== 'working') return false;
+      if (localHealthFilter === 'broken' && localHealthMap[item.id] !== 'broken') return false;
+      if (q) {
+        const hay = `${item.title || ''} ${item.group || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [localItems, localCategory, localHealthFilter, localHealthMap, localSearch]);
+
+  const localWorkingCount = useMemo(
+    () => localItems.filter((i) => localHealthMap[i.id] === 'working').length,
+    [localItems, localHealthMap]
+  );
+  const localBrokenCount = useMemo(
+    () => localItems.filter((i) => localHealthMap[i.id] === 'broken').length,
+    [localItems, localHealthMap]
+  );
+
+  const handleCheckLocalHealth = async () => {
+    if (checkingHealth || filteredLocalItems.length === 0) return;
+    setCheckingHealth(true);
+    const batch = filteredLocalItems.slice(0, 30);
+    const nextMap = { ...localHealthMap };
+
+    for (let i = 0; i < batch.length; i += 6) {
+      const chunk = batch.slice(i, i + 6);
+      await Promise.all(
+        chunk.map(async (item) => {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 3500);
+          try {
+            const res = await fetch(item.directUrl, { method: 'GET', signal: ctrl.signal });
+            nextMap[item.id] = res.ok ? 'working' : 'broken';
+          } catch {
+            nextMap[item.id] = 'broken';
+          } finally {
+            clearTimeout(timer);
+          }
+        })
+      );
+      setLocalHealthMap({ ...nextMap });
+    }
+    setCheckingHealth(false);
   };
 
   // Modern Islamic kids cartoons (YouTube official safe sources)
@@ -773,6 +860,15 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
                       </button>
                       <button
                         type="button"
+                        onClick={() => renameSavedPlaylist(pl.id)}
+                        aria-label={isAr ? 'تعديل الاسم' : 'Rename playlist'}
+                        title={isAr ? 'تعديل الاسم' : 'Rename'}
+                        style={{ color: '#fde68a' }}
+                      >
+                        ✎
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => removeSavedPlaylist(pl.id)}
                         aria-label={isAr ? 'حذف القائمة' : 'Delete playlist'}
                       >
@@ -841,16 +937,119 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
 
           <aside className="kids-tv-sidebar">
             <h2 className="kids-tv-sidebar-title">
-              {isAr ? `عناصر القائمة المحلية (${localItems.length})` : `Local Playlist (${localItems.length})`}
+              {isAr
+                ? `عناصر القائمة (${filteredLocalItems.length} / ${localItems.length})`
+                : `Playlist (${filteredLocalItems.length} / ${localItems.length})`}
             </h2>
+
+            {localItems.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 10 }}>
+                <input
+                  type="search"
+                  placeholder={isAr ? 'ابحث باسم القناة أو التصنيف...' : 'Search channel or category...'}
+                  value={localSearch}
+                  onChange={(e) => {
+                    setLocalSearch(e.target.value);
+                    setLocalVisibleCount(80);
+                  }}
+                  style={{
+                    width: '100%',
+                    height: 36,
+                    borderRadius: 10,
+                    border: '1px solid var(--border-subtle)',
+                    background: 'rgba(0,0,0,0.35)',
+                    color: 'var(--text-primary)',
+                    padding: '0 10px',
+                    fontSize: '0.84rem',
+                  }}
+                />
+
+                {localCategories.length > 1 && (
+                  <select
+                    value={localCategory}
+                    onChange={(e) => {
+                      setLocalCategory(e.target.value);
+                      setLocalVisibleCount(80);
+                    }}
+                    style={{
+                      width: '100%',
+                      height: 36,
+                      borderRadius: 10,
+                      border: '1px solid var(--border-subtle)',
+                      background: '#0f141c',
+                      color: 'var(--text-primary)',
+                      padding: '0 8px',
+                      fontSize: '0.82rem',
+                    }}
+                  >
+                    <option value="all">
+                      {isAr ? `كل التصنيفات (${localItems.length})` : `All Categories (${localItems.length})`}
+                    </option>
+                    {localCategories.map(([cat, count]) => (
+                      <option key={cat} value={cat}>
+                        {cat} ({count})
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className={`filter-pill ${localHealthFilter === 'all' ? 'active' : ''}`}
+                    style={{ padding: '4px 10px', fontSize: '0.75rem' }}
+                    onClick={() => setLocalHealthFilter('all')}
+                  >
+                    {isAr ? 'الكل' : 'All'}
+                  </button>
+                  <button
+                    type="button"
+                    className={`filter-pill ${localHealthFilter === 'working' ? 'active' : ''}`}
+                    style={{ padding: '4px 10px', fontSize: '0.75rem' }}
+                    onClick={() => setLocalHealthFilter('working')}
+                  >
+                    {isAr ? `شغالة (${localWorkingCount})` : `Working (${localWorkingCount})`}
+                  </button>
+                  <button
+                    type="button"
+                    className={`filter-pill ${localHealthFilter === 'broken' ? 'active' : ''}`}
+                    style={{ padding: '4px 10px', fontSize: '0.75rem' }}
+                    onClick={() => setLocalHealthFilter('broken')}
+                  >
+                    {isAr ? `غير شغالة (${localBrokenCount})` : `Broken (${localBrokenCount})`}
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ height: 34, fontSize: '0.8rem' }}
+                  onClick={handleCheckLocalHealth}
+                  disabled={checkingHealth}
+                >
+                  <RefreshCw size={14} />
+                  <span>
+                    {checkingHealth
+                      ? isAr
+                        ? 'جاري فحص القنوات...'
+                        : 'Checking...'
+                      : isAr
+                        ? 'فحص أول 30 قناة ظاهرة'
+                        : 'Check First 30 Channels'}
+                  </span>
+                </button>
+              </div>
+            )}
+
             {localItems.length === 0 && !localLoading && (
               <p className="kids-tv-muted-text">
                 {isAr ? 'لم يتم تحميل أي قائمة بعد.' : 'No playlist loaded yet.'}
               </p>
             )}
             <div className="kids-tv-channel-list">
-              {localItems.map((item) => {
+              {filteredLocalItems.slice(0, localVisibleCount).map((item) => {
                 const isSelected = selectedLocal?.id === item.id;
+                const status = localHealthMap[item.id];
                 return (
                   <button
                     key={item.id}
@@ -867,12 +1066,28 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
                     )}
                     <div className="kids-tv-channel-meta">
                       <span className="name">{item.title}</span>
-                      <span className="group">M3U / Local</span>
+                      <span className="group">
+                        {item.group || 'M3U'}
+                        {status === 'working' ? ' · ✅' : status === 'broken' ? ' · ❌' : ''}
+                      </span>
                     </div>
                   </button>
                 );
               })}
             </div>
+
+            {filteredLocalItems.length > localVisibleCount && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ width: '100%', marginTop: 10, height: 36, fontSize: '0.82rem' }}
+                onClick={() => setLocalVisibleCount((c) => c + 80)}
+              >
+                {isAr
+                  ? `عرض المزيد (${filteredLocalItems.length - localVisibleCount} متبقية)`
+                  : `Load More (${filteredLocalItems.length - localVisibleCount} left)`}
+              </button>
+            )}
           </aside>
         </div>
       ) : subTab === 'modern' ? (
