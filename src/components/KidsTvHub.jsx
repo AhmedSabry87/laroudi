@@ -311,6 +311,7 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
   const [ytPinError, setYtPinError] = useState('');
   const [ytSearchQuery, setYtSearchQuery] = useState('قصص أطفال إسلامية');
   const [ytItems, setYtItems] = useState([]);
+  const [ytPage, setYtPage] = useState(1);
   const [ytLoading, setYtLoading] = useState(false);
   const [selectedYt, setSelectedYt] = useState(null);
 
@@ -323,20 +324,40 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
     setYtUnlocked(false);
   }, [ytPinStorageKey]);
 
-  const handleYtSearch = async (queryText) => {
+  const handleYtSearch = async (queryText, pageNum = 1, append = false) => {
     const q = String(queryText ?? ytSearchQuery).trim() || 'قصص أطفال إسلامية';
     setYtLoading(true);
     try {
-      const res = await fetch(
-        `/api/discover?section=kids&q=${encodeURIComponent(q)}&page=1&kidsOnly=1`
-      );
-      if (!res.ok) return;
-      const data = await res.json();
-      const list = (Array.isArray(data.items) ? data.items : []).filter(
-        (item) => item.platform === 'youtube' && (item.externalId || item.id)
-      );
-      setYtItems(list);
-      if (list.length > 0) setSelectedYt(list[0]);
+      const fetchOnePage = async (p) => {
+        const res = await fetch(
+          `/api/discover?section=kids&q=${encodeURIComponent(q)}&page=${p}&kidsOnly=1`
+        );
+        if (!res.ok) return [];
+        const data = await res.json();
+        return (Array.isArray(data.items) ? data.items : []).filter(
+          (item) => item.platform === 'youtube' && (item.externalId || item.id)
+        );
+      };
+
+      const incoming = append
+        ? await fetchOnePage(pageNum)
+        : (await Promise.all([fetchOnePage(1), fetchOnePage(2)])).flat();
+
+      setYtPage(append ? pageNum : 2);
+      setYtItems((prev) => {
+        const base = append ? prev : [];
+        const seen = new Set(base.map((x) => x.externalId || x.id));
+        const merged = [...base];
+        for (const item of incoming) {
+          const k = item.externalId || item.id;
+          if (!seen.has(k)) {
+            seen.add(k);
+            merged.push(item);
+          }
+        }
+        return merged;
+      });
+      if (!append && incoming.length > 0) setSelectedYt(incoming[0]);
     } catch {
       // Non-blocking
     } finally {
@@ -1018,7 +1039,7 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
                 {selectedYt ? (
                   <iframe
                     title={selectedYt.title}
-                    src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(
+                    src={`https://www.youtube.com/embed/${encodeURIComponent(
                       selectedYt.externalId || selectedYt.id
                     )}?rel=0&modestbranding=1`}
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
@@ -1439,7 +1460,7 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
               {selectedModern ? (
                 <iframe
                   title={selectedModern.title}
-                  src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(
+                  src={`https://www.youtube.com/embed/${encodeURIComponent(
                     selectedModern.externalId || selectedModern.id
                   )}?rel=0&modestbranding=1`}
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
