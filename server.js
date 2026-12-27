@@ -3490,6 +3490,49 @@ app.get('/api/kids-tv/vod', async (req, res) => {
   }
 });
 
+// Unrestricted YouTube search endpoint for the PIN-locked Parents tab
+app.get('/api/kids-tv/yt-search', async (req, res) => {
+  const q = String(req.query.q || '').trim();
+  if (!q) {
+    return res.json({ items: [] });
+  }
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    const resp = await fetch(
+      `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`,
+      {
+        signal: controller.signal,
+        headers: {
+          'User-Agent': YT_USER_AGENT,
+          'Accept-Language': 'ar,en;q=0.9',
+        },
+      }
+    );
+    clearTimeout(timeout);
+    if (!resp.ok) {
+      return res.json({ items: [] });
+    }
+    const html = await resp.text();
+    const data = extractYtInitialData(html);
+    const rawVideos = extractYouTubeVideosFromData(data, 40);
+    const items = rawVideos.map((v) => ({
+      id: v.videoId,
+      externalId: v.videoId,
+      title: v.title,
+      channelTitle: v.channelName || 'YouTube',
+      thumbnail: v.thumbnail || `https://i.ytimg.com/vi/${encodeURIComponent(v.videoId)}/hqdefault.jpg`,
+      duration: v.duration || '',
+      platform: 'youtube',
+    }));
+    res.set('Cache-Control', 'public, max-age=300');
+    return res.json({ items });
+  } catch (err) {
+    console.error('Parents YouTube search error:', err?.message || err);
+    return res.json({ items: [] });
+  }
+});
+
 // Serve static Vite build
 const distDir = path.join(__dirname, 'dist');
 app.use(express.static(distDir, { maxAge: '1d', index: false }));

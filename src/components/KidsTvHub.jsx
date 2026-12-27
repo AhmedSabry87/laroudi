@@ -324,40 +324,17 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
     setYtUnlocked(false);
   }, [ytPinStorageKey]);
 
-  const handleYtSearch = async (queryText, pageNum = 1, append = false) => {
-    const q = String(queryText ?? ytSearchQuery).trim() || 'قصص أطفال إسلامية';
+  const handleYtSearch = async (queryText) => {
+    const q = String(queryText ?? ytSearchQuery).trim() || 'قصص أطفال';
     setYtLoading(true);
     try {
-      const fetchOnePage = async (p) => {
-        const res = await fetch(
-          `/api/discover?section=kids&q=${encodeURIComponent(q)}&page=${p}&kidsOnly=1`
-        );
-        if (!res.ok) return [];
-        const data = await res.json();
-        return (Array.isArray(data.items) ? data.items : []).filter(
-          (item) => item.platform === 'youtube' && (item.externalId || item.id)
-        );
-      };
-
-      const incoming = append
-        ? await fetchOnePage(pageNum)
-        : (await Promise.all([fetchOnePage(1), fetchOnePage(2)])).flat();
-
-      setYtPage(append ? pageNum : 2);
-      setYtItems((prev) => {
-        const base = append ? prev : [];
-        const seen = new Set(base.map((x) => x.externalId || x.id));
-        const merged = [...base];
-        for (const item of incoming) {
-          const k = item.externalId || item.id;
-          if (!seen.has(k)) {
-            seen.add(k);
-            merged.push(item);
-          }
-        }
-        return merged;
-      });
-      if (!append && incoming.length > 0) setSelectedYt(incoming[0]);
+      const res = await fetch(`/api/kids-tv/yt-search?q=${encodeURIComponent(q)}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const incoming = Array.isArray(data.items) ? data.items : [];
+      setYtPage(1);
+      setYtItems(incoming);
+      if (incoming.length > 0) setSelectedYt(incoming[0]);
     } catch {
       // Non-blocking
     } finally {
