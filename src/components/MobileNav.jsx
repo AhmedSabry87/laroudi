@@ -6,7 +6,7 @@ export function MobileNav({ t, activeSection, onSelectSection, kidsLockEnabled }
     { id: 'home', label: t.navHome, icon: Home, disabled: kidsLockEnabled },
     { id: 'kids', label: t.navKids, icon: Baby, disabled: false },
     { id: 'kids_tv', label: 'Kids TV', icon: Tv, disabled: false },
-    { id: 'audio', label: t.navAudio || 'صوتيات', icon: Headphones, disabled: false },
+    { id: 'audio', label: 'صوتيات', icon: Headphones, disabled: false },
     { id: 'adults', label: t.navAdults, icon: Users, disabled: kidsLockEnabled },
     { id: 'channels', label: t.navChannels, icon: Tv, disabled: false },
     { id: 'library', label: t.navLibrary, icon: Bookmark, disabled: false },
