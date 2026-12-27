@@ -2589,6 +2589,472 @@ button {
   border-color: var(--gold);
 }
 
+/* ==================== LAROUDI HUB (GATEWAY) ==================== */
+.laroudi-hub-modal {
+  max-width: 920px;
+  width: min(94vw, 920px);
+}
+
+.laroudi-hub-eyebrow,
+.kids-tv-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--emerald-bright, #34d399);
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.laroudi-hub-lead {
+  color: var(--text-muted);
+  font-size: 0.94rem;
+  margin: 4px 0 18px;
+}
+
+.laroudi-hub-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.laroudi-hub-card {
+  display: flex;
+  flex-direction: column;
+  text-align: start;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: transform 160ms ease, border-color 160ms ease, background 160ms ease;
+}
+
+.laroudi-hub-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  background: rgba(255, 255, 255, 0.055);
+  border-color: var(--gold);
+}
+
+.laroudi-hub-card.accent-emerald:hover:not(:disabled),
+.laroudi-hub-card.accent-emerald.is-active {
+  border-color: #10b981;
+}
+
+.laroudi-hub-card.accent-gold.is-active {
+  border-color: var(--gold);
+}
+
+.laroudi-hub-card:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+
+.laroudi-hub-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.laroudi-hub-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: rgba(212, 175, 55, 0.14);
+  color: var(--gold-bright);
+}
+
+.laroudi-hub-card.accent-emerald .laroudi-hub-icon {
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+}
+
+.laroudi-hub-card.accent-muted .laroudi-hub-icon {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-muted);
+}
+
+.laroudi-hub-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(212, 175, 55, 0.16);
+  color: var(--gold-bright);
+}
+
+.laroudi-hub-badge.badge-emerald {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+}
+
+.laroudi-hub-badge.badge-muted {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-muted);
+}
+
+.laroudi-hub-card-body h3 {
+  font-size: 1.12rem;
+  margin: 0 0 2px;
+}
+
+.laroudi-hub-subtitle {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--gold-bright);
+  margin-bottom: 8px;
+}
+
+.laroudi-hub-card.accent-emerald .laroudi-hub-subtitle {
+  color: #34d399;
+}
+
+.laroudi-hub-card-body p {
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.laroudi-hub-card-footer {
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+
+.laroudi-hub-card.accent-emerald .laroudi-hub-card-footer {
+  color: #34d399;
+}
+
+/* ==================== LAROUDI KIDS TV HUB ==================== */
+.kids-tv-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.kids-tv-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.kids-tv-title {
+  margin: 8px 0 4px;
+  font-size: clamp(1.45rem, 2.6vw, 2rem);
+}
+
+.kids-tv-desc {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.92rem;
+  max-width: 680px;
+}
+
+.kids-tv-tabs {
+  display: inline-flex;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  padding: 5px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+}
+
+.kids-tv-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 600;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.kids-tv-tab.active {
+  background: rgba(16, 185, 129, 0.2);
+  color: #ecfdf5;
+}
+
+.kids-tv-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 18px;
+  align-items: start;
+}
+
+.kids-tv-player-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.kids-tv-video-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #05070a;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+}
+
+.kids-tv-video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  background: #000;
+}
+
+.kids-tv-overlay-error {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  padding: 20px;
+  background: rgba(8, 11, 16, 0.9);
+  color: var(--text-muted);
+}
+
+.kids-tv-shield-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: #000;
+  color: #f8fafc;
+  text-align: center;
+  padding: 24px;
+}
+
+.kids-tv-shield-overlay h3 {
+  margin: 0;
+  font-size: 1.35rem;
+  color: #fbbf24;
+}
+
+.kids-tv-shield-overlay p {
+  margin: 0;
+  color: #cbd5e1;
+}
+
+.kids-tv-countdown {
+  margin-top: 6px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: #fde68a;
+}
+
+.kids-tv-controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-subtle);
+}
+
+.kids-tv-now-playing {
+  display: block;
+  font-size: 1rem;
+}
+
+.kids-tv-channel-tag {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.kids-tv-actions,
+.kids-tv-guard-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.kids-tv-segments-box {
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border-subtle);
+}
+
+.kids-tv-segments-box h3 {
+  margin: 0 0 10px;
+  font-size: 0.96rem;
+}
+
+.kids-tv-segment-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.kids-tv-segment-form input {
+  flex: 1 1 110px;
+  min-width: 90px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--text-primary);
+  padding: 0 10px;
+}
+
+.kids-tv-segments-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.kids-tv-segment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  font-size: 0.8rem;
+}
+
+.kids-tv-segment-chip button {
+  background: transparent;
+  border: none;
+  color: #fca5a5;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.kids-tv-sidebar {
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border-subtle);
+  padding: 14px;
+  max-height: 540px;
+  overflow-y: auto;
+}
+
+.kids-tv-sidebar-title {
+  margin: 0 0 12px;
+  font-size: 0.96rem;
+}
+
+.kids-tv-channel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kids-tv-channel-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--text-primary);
+  text-align: start;
+  cursor: pointer;
+}
+
+.kids-tv-channel-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.kids-tv-channel-item.active {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.kids-tv-channel-logo {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.kids-tv-channel-logo.placeholder {
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+}
+
+.kids-tv-channel-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.kids-tv-channel-meta .name {
+  font-size: 0.86rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kids-tv-channel-meta .group {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.kids-tv-muted-text {
+  color: var(--text-muted);
+  font-size: 0.86rem;
+}
+
+.kids-tv-error-text {
+  color: #fca5a5;
+  font-size: 0.86rem;
+}
+
+@media (max-width: 980px) {
+  .kids-tv-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
 @keyframes sheetSlideUp {
   from {
     opacity: 0;

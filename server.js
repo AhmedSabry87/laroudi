@@ -3267,6 +3267,170 @@ app.get('/api/audio/search', async (req, res) => {
   }
 });
 
+// ==================== LAROUDI KIDS TV (IPTV-ORG SAFE CHANNELS) ====================
+let kidsTvCache = { channels: null, fetchedAt: 0 };
+const KIDS_TV_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+
+const CURATED_IPTV_KIDS_CHANNELS = [
+  {
+    id: 'iptv_almajd_kids',
+    name: 'قناة المجد للأطفال — Almajd Kids TV',
+    category: 'islamic_kids',
+    language: 'ar',
+    musicFree: true,
+    matchTerms: ['almajd kids', 'majd kids', 'المجد للاطفال', 'المجد للأطفال'],
+    fallbackUrl: 'https://www.youtube-nocookie.com/embed/live_stream?channel=UCXZ9W0jgxGmy2kphRrqRCFA',
+    isYoutubeFallback: false,
+  },
+  {
+    id: 'iptv_quran_makkah',
+    name: 'قناة القرآن الكريم (مكة المكرمة) — Quran TV',
+    category: 'quran',
+    language: 'ar',
+    musicFree: true,
+    matchTerms: ['saudi quran', 'quran tv', 'makkah', 'القران الكريم', 'السعودية للقرآن'],
+  },
+  {
+    id: 'iptv_sunnah_madinah',
+    name: 'قناة السنة النبوية (المدينة المنورة) — Sunnah TV',
+    category: 'sunnah',
+    language: 'ar',
+    musicFree: true,
+    matchTerms: ['saudi sunnah', 'sunnah tv', 'madinah', 'السنة النبوية'],
+  },
+  {
+    id: 'iptv_iqraa',
+    name: 'قناة اقرأ الفضائية — Iqraa TV',
+    category: 'islamic_family',
+    language: 'ar',
+    musicFree: true,
+    matchTerms: ['iqraa', 'اقرأ'],
+  },
+  {
+    id: 'iptv_resala',
+    name: 'قناة الرسالة — Al Resala TV',
+    category: 'islamic_family',
+    language: 'ar',
+    musicFree: true,
+    matchTerms: ['resala', 'الرسالة'],
+  },
+  {
+    id: 'iptv_alrahma',
+    name: 'قناة الرحمة — Al Rahma TV',
+    category: 'islamic_family',
+    language: 'ar',
+    musicFree: true,
+    matchTerms: ['al rahma', 'rahma tv', 'الرحمة'],
+  },
+];
+
+function parseM3uPlaylist(text = '') {
+  const lines = String(text).split(/\r?\n/);
+  const items = [];
+  let current = null;
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (line.startsWith('#EXTINF:')) {
+      const commaIdx = line.lastIndexOf(',');
+      const name = commaIdx !== -1 ? line.slice(commaIdx + 1).trim() : '';
+      const logoMatch = line.match(/tvg-logo="([^"]+)"/);
+      const groupMatch = line.match(/group-title="([^"]+)"/);
+      current = {
+        name,
+        logo: logoMatch?.[1] || '',
+        group: groupMatch?.[1] || '',
+      };
+    } else if (!line.startsWith('#') && /^https?:\/\//i.test(line)) {
+      if (current && current.name) {
+        items.push({ ...current, url: line });
+      }
+      current = null;
+    }
+  }
+  return items;
+}
+
+app.get('/api/kids-tv/channels', async (_req, res) => {
+  if (kidsTvCache.channels && Date.now() - kidsTvCache.fetchedAt < KIDS_TV_CACHE_TTL_MS) {
+    res.set('Cache-Control', 'public, max-age=600');
+    return res.json({ channels: kidsTvCache.channels, source: 'iptv-org' });
+  }
+
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 9000);
+    const [arRes, kidsRes] = await Promise.all([
+      fetch('https://iptv-org.github.io/iptv/languages/ara.m3u', { signal: controller.signal }),
+      fetch('https://iptv-org.github.io/iptv/categories/religious.m3u', { signal: controller.signal }),
+    ]);
+    clearTimeout(timeout);
+
+    const arText = arRes.ok ? await arRes.text() : '';
+    const relText = kidsRes.ok ? await kidsRes.text() : '';
+    const allM3u = [...parseM3uPlaylist(arText), ...parseM3uPlaylist(relText)];
+
+    const resolved = [];
+    const seenUrls = new Set();
+
+    // 1. Match our verified curated Islamic & Kids channels first
+    for (const cur of CURATED_IPTV_KIDS_CHANNELS) {
+      const match = allM3u.find((m) => {
+        const lower = normalizeArabic(`${m.name} ${m.group}`);
+        return (
+          cur.matchTerms.some((t) => lower.includes(normalizeArabic(t))) &&
+          isStrictlySunniContent(m.name, m.group) &&
+          !seenUrls.has(m.url)
+        );
+      });
+      if (match) {
+        seenUrls.add(match.url);
+        resolved.push({
+          id: cur.id,
+          name: cur.name,
+          category: cur.category,
+          language: cur.language,
+          musicFree: cur.musicFree,
+          logo: match.logo || '/images/app-icon.jpg',
+          url: match.url,
+          isLive: true,
+        });
+      }
+    }
+
+    // 2. Also include additional safe Sunni Quran/Islamic/Kids channels from iptv-org
+    for (const m of allM3u) {
+      if (resolved.length >= 24) break;
+      if (seenUrls.has(m.url)) continue;
+      if (!isStrictlySunniContent(m.name, m.group) || !isNotSecularEntertainment(m.name, m.group)) continue;
+      const lower = normalizeArabic(`${m.name} ${m.group}`);
+      const isIslamicSafe =
+        /قران|quran|سنه|sunnah|مجد|majd|اقرا|iqra|اسلام|islam|اطفال|kids|مكه|makkah|madinah|مدينه/.test(
+          lower
+        );
+      if (!isIslamicSafe) continue;
+      seenUrls.add(m.url);
+      resolved.push({
+        id: `iptv_${Buffer.from(m.url).toString('base64url').slice(0, 14)}`,
+        name: m.name,
+        category: /اطفال|kids|majd|مجد/.test(lower) ? 'islamic_kids' : 'quran',
+        language: /[\u0600-\u06FF]/.test(m.name) ? 'ar' : 'en',
+        musicFree: true,
+        logo: m.logo || '/images/kids-banner.jpg',
+        url: m.url,
+        isLive: true,
+      });
+    }
+
+    kidsTvCache = { channels: resolved, fetchedAt: Date.now() };
+    res.set('Cache-Control', 'public, max-age=600');
+    return res.json({ channels: resolved, source: 'iptv-org' });
+  } catch (err) {
+    console.error('iptv-org fetch error:', err?.message || err);
+    return res.json({ channels: kidsTvCache.channels || [], source: 'iptv-org' });
+  }
+});
+
 // Serve static Vite build
 const distDir = path.join(__dirname, 'dist');
 app.use(express.static(distDir, { maxAge: '1d', index: false }));

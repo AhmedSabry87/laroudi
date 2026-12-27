@@ -21,6 +21,7 @@ import {
   Check,
   Headphones,
   SlidersHorizontal,
+  LayoutGrid,
 } from 'lucide-react';
 import { SCHOLARS } from '../data/globalChannels';
 
@@ -43,6 +44,7 @@ export function Header({
   onOpenAddVideo,
   onOpenYouTubeSync,
   onOpenAbout,
+  onOpenHub,
   channelsCount,
   user,
   onSignIn,
@@ -107,6 +109,7 @@ export function Header({
   const navItems = [
     { id: 'home', label: t.navHome, icon: Home, disabled: kidsLockEnabled },
     { id: 'kids', label: t.navKids, icon: Baby, disabled: false },
+    { id: 'kids_tv', label: lang === 'ar' ? 'كيدز TV' : 'Kids TV', icon: Tv, disabled: false },
     { id: 'adults', label: t.navAdults, icon: Users, disabled: kidsLockEnabled },
     { id: 'family', label: t.navFamily, icon: HeartHandshake, disabled: kidsLockEnabled },
     { id: 'audio', label: t.navAudio, icon: Headphones, disabled: false },
@@ -266,6 +269,22 @@ export function Header({
                   <span>{lang === 'ar' ? 'الإعدادات والأدوات' : 'Settings & Tools'}</span>
                 </div>
                 <div className="scholars-submenu-list">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    id="btn-header-laroudi-hub"
+                    className="scholars-submenu-item"
+                    onClick={() => {
+                      onOpenHub?.();
+                      setMenuOpen(false);
+                    }}
+                  >
+                    <LayoutGrid size={16} />
+                    <span className="scholar-item-name">
+                      {lang === 'ar' ? 'بوابة لارودي (Hub)' : 'Laroudi Hub'}
+                    </span>
+                  </button>
+
                   <button
                     type="button"
                     role="menuitem"

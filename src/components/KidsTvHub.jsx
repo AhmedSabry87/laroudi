@@ -1,0 +1,603 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Tv,
+  Film,
+  Volume2,
+  VolumeX,
+  ShieldAlert,
+  FastForward,
+  Plus,
+  Trash2,
+  RefreshCw,
+  Play,
+  AlertCircle,
+  ShieldCheck,
+} from 'lucide-react';
+
+const HLS_SCRIPT_SRC = 'https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js';
+
+function loadHlsLibrary() {
+  return new Promise((resolve, reject) => {
+    if (window.Hls) {
+      resolve(window.Hls);
+      return;
+    }
+    const existing = document.querySelector(`script[src="${HLS_SCRIPT_SRC}"]`);
+    if (existing) {
+      existing.addEventListener('load', () => resolve(window.Hls));
+      existing.addEventListener('error', reject);
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = HLS_SCRIPT_SRC;
+    script.async = true;
+    script.onload = () => resolve(window.Hls);
+    script.onerror = reject;
+    document.head.appendChild(script);
+  });
+}
+
+function formatSec(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${String(r).padStart(2, '0')}`;
+}
+
+export function KidsTvHub({ lang = 'ar' }) {
+  const isAr = lang === 'ar';
+  const [subTab, setSubTab] = useState('live'); // 'live' | 'vod'
+
+  // Live IPTV state
+  const [channels, setChannels] = useState([]);
+  const [loadingChannels, setLoadingChannels] = useState(true);
+  const [channelsError, setChannelsError] = useState('');
+  const [selectedChannel, setSelectedChannel] = useState(null);
+  const [streamError, setStreamError] = useState('');
+  const [liveMuted, setLiveMuted] = useState(false);
+  const liveVideoRef = useRef(null);
+  const hlsInstanceRef = useRef(null);
+
+  // Recorded Safe VOD state
+  const [vodItems, setVodItems] = useState([]);
+  const [loadingVod, setLoadingVod] = useState(false);
+  const [selectedVod, setSelectedVod] = useState(null);
+  const [vodStreamUrl, setVodStreamUrl] = useState('');
+  const [vodLoadingStream, setVodLoadingStream] = useState(false);
+  const [vodMuted, setVodMuted] = useState(false);
+  const vodVideoRef = useRef(null);
+
+  // Scene Guard state
+  const [guardMode, setGuardMode] = useState('shield'); // 'shield' | 'skip'
+  const [segments, setSegments] = useState([
+    { id: 'demo-1', startSec: 10, endSec: 18, label: isAr ? 'مقطع تجريبي' : 'Demo segment' },
+  ]);
+  const [activeShield, setActiveShield] = useState(null); // { endSec, remaining, label }
+  const [newStart, setNewStart] = useState('');
+  const [newEnd, setNewEnd] = useState('');
+  const [newLabel, setNewLabel] = useState('');
+
+  // Load IPTV-org filtered Islamic kids channels
+  const fetchChannels = async () => {
+    setLoadingChannels(true);
+    setChannelsError('');
+    try {
+      const res = await fetch('/api/kids-tv/channels');
+      if (!res.ok) throw new Error('Failed to load channels');
+      const data = await res.json();
+      const list = Array.isArray(data.channels) ? data.channels : [];
+      setChannels(list);
+      if (list.length > 0 && !selectedChannel) {
+        setSelectedChannel(list[0]);
+      }
+    } catch {
+      setChannelsError(
+        isAr ? 'تعذر تحميل قنوات iptv-org حالياً. حاول مرة أخرى.' : 'Could not load iptv-org channels right now.'
+      );
+    } finally {
+      setLoadingChannels(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchChannels();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Load Archive.org ad-free Islamic kids cartoons when VOD tab opens
+  useEffect(() => {
+    if (subTab !== 'vod' || vodItems.length > 0) return;
+    let active = true;
+    async function loadVod() {
+      setLoadingVod(true);
+      try {
+        const res = await fetch(
+          `/api/discover?section=kids&q=${encodeURIComponent('قصص الأنبياء للأطفال')}&page=1&kidsOnly=1`
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        const items = (Array.isArray(data.items) ? data.items : []).filter(
+          (item) => item.platform === 'archive'
+        );
+        if (active) {
+          setVodItems(items);
+          if (items.length > 0) {
+            setSelectedVod(items[0]);
+          }
+        }
+      } catch {
+        // Non-blocking
+      } finally {
+        if (active) setLoadingVod(false);
+      }
+    }
+    loadVod();
+    return () => {
+      active = false;
+    };
+  }, [subTab, vodItems.length]);
+
+  // Attach HLS player for Live Channels
+  useEffect(() => {
+    if (subTab !== 'live' || !selectedChannel?.url || !liveVideoRef.current) return;
+    const video = liveVideoRef.current;
+    setStreamError('');
+
+    if (hlsInstanceRef.current) {
+      hlsInstanceRef.current.destroy();
+      hlsInstanceRef.current = null;
+    }
+
+    let cancelled = false;
+    const url = selectedChannel.url;
+
+    const attach = async () => {
+      if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = url;
+        video.play().catch(() => {});
+        return;
+      }
+      try {
+        const Hls = await loadHlsLibrary();
+        if (cancelled || !liveVideoRef.current) return;
+        if (Hls && Hls.isSupported()) {
+          const hls = new Hls({ enableWorker: true, lowLatencyMode: true });
+          hlsInstanceRef.current = hls;
+          hls.loadSource(url);
+          hls.attachMedia(video);
+          hls.on(Hls.Events.MANIFEST_PARSED, () => {
+            video.play().catch(() => {});
+          });
+          hls.on(Hls.Events.ERROR, (_, data) => {
+            if (data?.fatal) {
+              setStreamError(
+                isAr
+                  ? 'البث المباشر لهذه القناة متوقف مؤقتاً من المصدر. جرّب قناة أخرى.'
+                  : 'This live stream is temporarily unavailable from the source. Try another channel.'
+              );
+            }
+          });
+        } else {
+          video.src = url;
+        }
+      } catch {
+        if (!cancelled) {
+          setStreamError(
+            isAr ? 'تعذر تشغيل مشغل HLS على هذا المتصفح.' : 'Could not initialize HLS player in this browser.'
+          );
+        }
+      }
+    };
+
+    attach();
+
+    return () => {
+      cancelled = true;
+      if (hlsInstanceRef.current) {
+        hlsInstanceRef.current.destroy();
+        hlsInstanceRef.current = null;
+      }
+    };
+  }, [subTab, selectedChannel, isAr]);
+
+  // Load direct MP4 stream for selected Archive.org VOD item
+  useEffect(() => {
+    if (subTab !== 'vod' || !selectedVod) return;
+    let active = true;
+    async function loadMeta() {
+      setVodLoadingStream(true);
+      setVodStreamUrl('');
+      setActiveShield(null);
+      try {
+        const identifier = selectedVod.externalId || selectedVod.id;
+        const res = await fetch(`/api/archive/metadata/${encodeURIComponent(identifier)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const mp4 = Array.isArray(data.files)
+          ? data.files.find((f) => String(f.name || '').toLowerCase().endsWith('.mp4'))
+          : null;
+        const url = mp4?.url || data.streamUrl || '';
+        if (active && url) setVodStreamUrl(url);
+      } catch {
+        // Ignore
+      } finally {
+        if (active) setVodLoadingStream(false);
+      }
+    }
+    loadMeta();
+    return () => {
+      active = false;
+    };
+  }, [subTab, selectedVod]);
+
+  const sortedSegments = useMemo(
+    () => [...segments].sort((a, b) => a.startSec - b.startSec),
+    [segments]
+  );
+
+  // Scene Guard timeupdate handler
+  const handleVodTimeUpdate = () => {
+    const video = vodVideoRef.current;
+    if (!video) return;
+    const t = video.currentTime;
+
+    const hit = sortedSegments.find((seg) => t >= seg.startSec && t < seg.endSec);
+    if (!hit) {
+      if (activeShield) setActiveShield(null);
+      return;
+    }
+
+    if (guardMode === 'skip') {
+      video.currentTime = hit.endSec + 0.1;
+      setActiveShield(null);
+    } else {
+      const remaining = Math.max(1, Math.ceil(hit.endSec - t));
+      setActiveShield({
+        endSec: hit.endSec,
+        remaining,
+        label: hit.label || (isAr ? 'مشهد غير مناسب للأطفال' : 'Unsuitable scene'),
+      });
+    }
+  };
+
+  const handleAddSegment = (e) => {
+    e.preventDefault();
+    const s = Number(newStart);
+    const end = Number(newEnd);
+    if (!Number.isFinite(s) || !Number.isFinite(end) || end <= s || s < 0) return;
+    setSegments((prev) => [
+      ...prev,
+      {
+        id: `seg-${Date.now()}`,
+        startSec: s,
+        endSec: end,
+        label: newLabel.trim() || (isAr ? 'مقطع محجوب' : 'Blocked segment'),
+      },
+    ]);
+    setNewStart('');
+    setNewEnd('');
+    setNewLabel('');
+  };
+
+  const handleQuickTest = () => {
+    const video = vodVideoRef.current;
+    if (!video) return;
+    const start = Math.floor(video.currentTime) + 1;
+    const end = start + 8;
+    setSegments((prev) => [
+      ...prev.filter((x) => x.id !== 'quick-test'),
+      { id: 'quick-test', startSec: start, endSec: end, label: isAr ? 'اختبار الحماية' : 'Guard test' },
+    ]);
+    video.play().catch(() => {});
+  };
+
+  return (
+    <section className="kids-tv-shell" aria-label={isAr ? 'لارودي كيدز تي في' : 'Laroudi Kids TV'}>
+      <div className="kids-tv-header">
+        <div>
+          <div className="kids-tv-eyebrow">
+            <ShieldCheck size={15} />
+            <span>{isAr ? 'بث آمن ومُفلتر · أهل السنة والجماعة' : 'Safe & Filtered · Ahl al-Sunnah'}</span>
+          </div>
+          <h1 className="kids-tv-title">
+            {isAr ? 'لارودي كيدز تي في' : 'Laroudi Kids TV'}
+          </h1>
+          <p className="kids-tv-desc">
+            {isAr
+              ? 'قنوات أطفال إسلامية مباشرة عبر iptv-org + مشغل كرتون مسجل آمن بحماية المشاهد (تخطي أو شاشة سوداء بعداد).'
+              : 'Live Islamic kids channels from iptv-org plus a safe recorded VOD player with Auto-Skip or Black-Screen Countdown Shield.'}
+          </p>
+        </div>
+
+        <div className="kids-tv-tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === 'live'}
+            className={`kids-tv-tab ${subTab === 'live' ? 'active' : ''}`}
+            onClick={() => setSubTab('live')}
+          >
+            <Tv size={16} />
+            <span>{isAr ? 'قنوات مباشرة (iptv-org)' : 'Live TV (iptv-org)'}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === 'vod'}
+            className={`kids-tv-tab ${subTab === 'vod' ? 'active' : ''}`}
+            onClick={() => setSubTab('vod')}
+          >
+            <Film size={16} />
+            <span>{isAr ? 'كرتون مسجل آمن' : 'Safe Recorded VOD'}</span>
+          </button>
+        </div>
+      </div>
+
+      {subTab === 'live' ? (
+        <div className="kids-tv-layout">
+          <div className="kids-tv-player-panel">
+            <div className="kids-tv-video-frame">
+              <video
+                ref={liveVideoRef}
+                controls
+                autoPlay
+                playsInline
+                muted={liveMuted}
+                className="kids-tv-video"
+              />
+              {streamError && (
+                <div className="kids-tv-overlay-error">
+                  <AlertCircle size={28} />
+                  <p>{streamError}</p>
+                </div>
+              )}
+            </div>
+
+            <div className="kids-tv-controls-bar">
+              <div>
+                <strong className="kids-tv-now-playing">
+                  {selectedChannel?.name || (isAr ? 'اختر قناة' : 'Select a channel')}
+                </strong>
+                {selectedChannel?.group && (
+                  <span className="kids-tv-channel-tag">{selectedChannel.group}</span>
+                )}
+              </div>
+              <div className="kids-tv-actions">
+                <button
+                  type="button"
+                  className={`btn btn-secondary ${liveMuted ? 'btn-emerald' : ''}`}
+                  onClick={() => setLiveMuted((m) => !m)}
+                >
+                  {liveMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+                  <span>
+                    {liveMuted
+                      ? isAr
+                        ? 'الصوت مكتوم'
+                        : 'Muted'
+                      : isAr
+                        ? 'كتم الموسيقى'
+                        : 'Mute Audio'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={fetchChannels}
+                  disabled={loadingChannels}
+                >
+                  <RefreshCw size={15} />
+                  <span>{isAr ? 'تحديث' : 'Refresh'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <aside className="kids-tv-sidebar">
+            <h2 className="kids-tv-sidebar-title">
+              {isAr ? `القنوات المتاحة (${channels.length})` : `Available Channels (${channels.length})`}
+            </h2>
+            {loadingChannels && (
+              <p className="kids-tv-muted-text">{isAr ? 'جاري تحميل القنوات...' : 'Loading channels...'}</p>
+            )}
+            {channelsError && <p className="kids-tv-error-text">{channelsError}</p>}
+            <div className="kids-tv-channel-list">
+              {channels.map((ch) => {
+                const isSelected = selectedChannel?.url === ch.url;
+                return (
+                  <button
+                    key={ch.id || ch.url}
+                    type="button"
+                    className={`kids-tv-channel-item ${isSelected ? 'active' : ''}`}
+                    onClick={() => setSelectedChannel(ch)}
+                  >
+                    {ch.logo ? (
+                      <img src={ch.logo} alt={ch.name} className="kids-tv-channel-logo" loading="lazy" />
+                    ) : (
+                      <div className="kids-tv-channel-logo placeholder">
+                        <Tv size={16} />
+                      </div>
+                    )}
+                    <div className="kids-tv-channel-meta">
+                      <span className="name">{ch.name}</span>
+                      <span className="group">{ch.group || 'Islamic TV'}</span>
+                    </div>
+                    <Play size={14} className="play-icon" />
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
+        </div>
+      ) : (
+        <div className="kids-tv-layout">
+          <div className="kids-tv-player-panel">
+            <div className="kids-tv-video-frame">
+              {vodStreamUrl ? (
+                <video
+                  ref={vodVideoRef}
+                  src={vodStreamUrl}
+                  controls
+                  playsInline
+                  muted={vodMuted}
+                  onTimeUpdate={handleVodTimeUpdate}
+                  className="kids-tv-video"
+                />
+              ) : (
+                <div className="kids-tv-overlay-error">
+                  <Film size={28} />
+                  <p>
+                    {vodLoadingStream || loadingVod
+                      ? isAr
+                        ? 'جاري تجهيز الفيديو الآمن من Archive.org...'
+                        : 'Preparing safe video from Archive.org...'
+                      : isAr
+                        ? 'اختر حلقة من القائمة الجانبية'
+                        : 'Select an episode from the list'}
+                  </p>
+                </div>
+              )}
+
+              {activeShield && (
+                <div className="kids-tv-shield-overlay" role="alert">
+                  <ShieldAlert size={44} />
+                  <h3>{isAr ? 'مشهد غير مناسب للأطفال' : 'Scene Blocked for Kids'}</h3>
+                  <p>{activeShield.label}</p>
+                  <div className="kids-tv-countdown">
+                    {isAr
+                      ? `انتظر ${activeShield.remaining} ثانية...`
+                      : `Resuming in ${activeShield.remaining}s...`}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="kids-tv-controls-bar">
+              <div className="kids-tv-guard-modes">
+                <button
+                  type="button"
+                  className={`btn btn-secondary ${guardMode === 'shield' ? 'btn-emerald' : ''}`}
+                  onClick={() => setGuardMode('shield')}
+                >
+                  <ShieldAlert size={16} />
+                  <span>{isAr ? 'شاشة سوداء بعداد' : 'Black-Screen Shield'}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-secondary ${guardMode === 'skip' ? 'btn-emerald' : ''}`}
+                  onClick={() => setGuardMode('skip')}
+                >
+                  <FastForward size={16} />
+                  <span>{isAr ? 'تخطي تلقائي' : 'Auto-Skip'}</span>
+                </button>
+              </div>
+              <div className="kids-tv-actions">
+                <button
+                  type="button"
+                  className={`btn btn-secondary ${vodMuted ? 'btn-emerald' : ''}`}
+                  onClick={() => setVodMuted((m) => !m)}
+                >
+                  {vodMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+                  <span>
+                    {vodMuted
+                      ? isAr
+                        ? 'الصوت مكتوم'
+                        : 'Muted'
+                      : isAr
+                        ? 'كتم الموسيقى'
+                        : 'Mute Audio'}
+                  </span>
+                </button>
+                <button type="button" className="btn btn-primary" onClick={handleQuickTest}>
+                  <span>{isAr ? 'جرّب الحماية الآن' : 'Test Guard Now'}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="kids-tv-segments-box">
+              <h3>{isAr ? 'المقاطع المحجوبة (Scene Guard)' : 'Blocked Segments (Scene Guard)'}</h3>
+              <form className="kids-tv-segment-form" onSubmit={handleAddSegment}>
+                <input
+                  type="number"
+                  min="0"
+                  placeholder={isAr ? 'من (ثانية)' : 'Start (s)'}
+                  value={newStart}
+                  onChange={(e) => setNewStart(e.target.value)}
+                  required
+                />
+                <input
+                  type="number"
+                  min="1"
+                  placeholder={isAr ? 'إلى (ثانية)' : 'End (s)'}
+                  value={newEnd}
+                  onChange={(e) => setNewEnd(e.target.value)}
+                  required
+                />
+                <input
+                  type="text"
+                  placeholder={isAr ? 'السبب (اختياري)' : 'Reason (optional)'}
+                  value={newLabel}
+                  onChange={(e) => setNewLabel(e.target.value)}
+                />
+                <button type="submit" className="btn btn-primary">
+                  <Plus size={15} />
+                  <span>{isAr ? 'إضافة' : 'Add'}</span>
+                </button>
+              </form>
+
+              <div className="kids-tv-segments-list">
+                {sortedSegments.map((seg) => (
+                  <div key={seg.id} className="kids-tv-segment-chip">
+                    <span>
+                      {formatSec(seg.startSec)} → {formatSec(seg.endSec)} · {seg.label}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSegments((prev) => prev.filter((x) => x.id !== seg.id))}
+                      aria-label={isAr ? 'حذف' : 'Remove'}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <aside className="kids-tv-sidebar">
+            <h2 className="kids-tv-sidebar-title">
+              {isAr ? 'مقاطع Archive.org الآمنة' : 'Safe Archive.org Videos'}
+            </h2>
+            {loadingVod && (
+              <p className="kids-tv-muted-text">{isAr ? 'جاري البحث...' : 'Loading videos...'}</p>
+            )}
+            <div className="kids-tv-channel-list">
+              {vodItems.map((item) => {
+                const isSelected = selectedVod?.id === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`kids-tv-channel-item ${isSelected ? 'active' : ''}`}
+                    onClick={() => setSelectedVod(item)}
+                  >
+                    {item.thumbnail ? (
+                      <img src={item.thumbnail} alt={item.title} className="kids-tv-channel-logo" loading="lazy" />
+                    ) : (
+                      <div className="kids-tv-channel-logo placeholder">
+                        <Film size={16} />
+                      </div>
+                    )}
+                    <div className="kids-tv-channel-meta">
+                      <span className="name">{item.title}</span>
+                      <span className="group">Archive.org · MP4</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
+        </div>
+      )}
+    </section>
+  );
+}

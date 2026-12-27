@@ -47,6 +47,8 @@ import { AboutModal } from './components/AboutModal';
 import { AddScholarModal } from './components/AddScholarModal';
 import { AudioQuranTab } from './components/AudioQuranTab';
 import { PersistentAudioPlayer } from './components/PersistentAudioPlayer';
+import { LaroudiHub } from './components/LaroudiHub';
+import { KidsTvHub } from './components/KidsTvHub';
 
 const AUTO_REFRESH_SECONDS = 300; // 5 minutes
 
@@ -104,6 +106,7 @@ export function App() {
   const [showYouTubeModal, setShowYouTubeModal] = useState(false);
   const [showAboutModal, setShowAboutModal] = useState(false);
   const [showAddScholarModal, setShowAddScholarModal] = useState(false);
+  const [showHubModal, setShowHubModal] = useState(false);
 
   // Persistent ad-free Audio & Quran Player
   const [audioQueue, setAudioQueue] = useState([]);
@@ -274,7 +277,14 @@ export function App() {
   // Fetch strictly filter-scoped endless YouTube discovery & live search with AbortController
   const fetchDiscoverPage = useCallback(
     async (pageNum, append = false, force = false) => {
-      if (activeSection === 'library' || activeSection === 'channels' || activeSection === 'audio') return;
+      if (
+        activeSection === 'library' ||
+        activeSection === 'channels' ||
+        activeSection === 'audio' ||
+        activeSection === 'kids_tv'
+      ) {
+        return;
+      }
 
       if (!append) {
         discoverAbortRef.current?.abort();
@@ -1346,6 +1356,7 @@ export function App() {
         onOpenAddVideo={() => setShowAddModal(true)}
         onOpenYouTubeSync={() => setShowYouTubeModal(true)}
         onOpenAbout={() => setShowAboutModal(true)}
+        onOpenHub={() => setShowHubModal(true)}
         channelsCount={userChannels.length}
         user={user}
         onSignIn={ensureSignedIn}
@@ -1355,6 +1366,7 @@ export function App() {
       {activeSection !== 'library' &&
         activeSection !== 'channels' &&
         activeSection !== 'audio' &&
+        activeSection !== 'kids_tv' &&
         !searchQuery.trim() && (
           <HeroShowcase
             t={t}
@@ -1417,7 +1429,9 @@ export function App() {
           </div>
         )}
 
-        {activeSection === 'audio' ? (
+        {activeSection === 'kids_tv' ? (
+          <KidsTvHub lang={lang} />
+        ) : activeSection === 'audio' ? (
           <AudioQuranTab
             t={t}
             lang={lang}
@@ -1865,6 +1879,15 @@ export function App() {
           onConfirmAddScholar={handleConfirmAddScholar}
           onOpenExistingScholar={(scholarId) => handleSelectScholar(scholarId, true)}
           onDeleteScholar={handleDeleteCustomScholar}
+        />
+      )}
+
+      {showHubModal && (
+        <LaroudiHub
+          lang={lang}
+          activeSection={activeSection}
+          onSelectApp={(appId) => handleSelectSection(appId)}
+          onClose={() => setShowHubModal(false)}
         />
       )}
       {audioQueue.length > 0 && (
