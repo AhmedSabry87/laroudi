@@ -455,6 +455,33 @@ export function KidsTvHub({ lang = 'ar' }) {
     setSubTab('local');
   };
 
+  const handleLocalFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setLocalError('');
+    setLocalLoading(true);
+    try {
+      const text = await file.text();
+      const parsed = parseClientM3u(text);
+      if (parsed.length === 0) {
+        setLocalError(
+          isAr
+            ? 'تم قراءة الملف لكن لم يتم العثور على روابط فيديو بداخله (#EXTINF).'
+            : 'File read, but no playable links were found inside.'
+        );
+        return;
+      }
+      setLocalItems(parsed);
+      setSelectedLocal(parsed[0]);
+      setSubTab('local');
+    } catch {
+      setLocalError(isAr ? 'تعذر قراءة الملف من جهازك.' : 'Could not read file from your device.');
+    } finally {
+      setLocalLoading(false);
+    }
+  };
+
   return (
     <section className="kids-tv-shell" aria-label={isAr ? 'لارودي كيدز تي في' : 'Laroudi Kids TV'}>
       <div className="kids-tv-header">
@@ -537,6 +564,19 @@ export function KidsTvHub({ lang = 'ar' }) {
                 <Play size={15} />
                 <span>{localLoading ? (isAr ? 'جاري التحميل...' : 'Loading...') : isAr ? 'تحميل وتشغيل' : 'Load & Play'}</span>
               </button>
+              <label
+                className="btn btn-secondary"
+                style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <Plus size={15} />
+                <span>{isAr ? 'رفع ملف M3U' : 'Upload M3U'}</span>
+                <input
+                  type="file"
+                  accept=".m3u,.m3u8,.txt"
+                  onChange={handleLocalFileUpload}
+                  style={{ display: 'none' }}
+                />
+              </label>
             </form>
 
             {localError && (
