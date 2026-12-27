@@ -952,16 +952,39 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
                     {isAr ? 'تشغيل محلي في المتصفح فقط' : 'Local browser-only playback'}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  className={`btn btn-secondary ${localMuted ? 'btn-emerald' : ''}`}
-                  onClick={() => setLocalMuted((m) => !m)}
-                >
-                  {localMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
-                  <span>
-                    {localMuted ? (isAr ? 'الصوت مكتوم' : 'Muted') : isAr ? 'كتم الصوت' : 'Mute'}
-                  </span>
-                </button>
+                <div className="kids-tv-actions">
+                  {selectedLocal.directUrl && (
+                    <>
+                      <a
+                        href={`vlc://${selectedLocal.directUrl}`}
+                        className="btn btn-primary"
+                        style={{ textDecoration: 'none' }}
+                      >
+                        <Play size={15} />
+                        <span>{isAr ? 'فتح في VLC' : 'Open in VLC'}</span>
+                      </a>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(selectedLocal.directUrl).catch(() => {});
+                        }}
+                      >
+                        <span>{isAr ? 'نسخ الرابط' : 'Copy URL'}</span>
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    className={`btn btn-secondary ${localMuted ? 'btn-emerald' : ''}`}
+                    onClick={() => setLocalMuted((m) => !m)}
+                  >
+                    {localMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+                    <span>
+                      {localMuted ? (isAr ? 'الصوت مكتوم' : 'Muted') : isAr ? 'كتم الصوت' : 'Mute'}
+                    </span>
+                  </button>
+                </div>
               </div>
             )}
           </div>
