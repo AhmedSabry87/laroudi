@@ -92,7 +92,28 @@ function parseClientM3u(text = '') {
   return items;
 }
 
-export function KidsTvHub({ lang = 'ar' }) {
+function getSavedPlaylistsKey(userId) {
+  return `laroudi_saved_m3u_v1_${userId || 'guest'}`;
+}
+
+function loadSavedPlaylists(userId) {
+  try {
+    const raw = localStorage.getItem(getSavedPlaylistsKey(userId));
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistSavedPlaylists(userId, list) {
+  try {
+    localStorage.setItem(getSavedPlaylistsKey(userId), JSON.stringify(list));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
   const isAr = lang === 'ar';
   const [subTab, setSubTab] = useState('vod'); // 'vod' | 'live'
 
@@ -136,12 +157,36 @@ export function KidsTvHub({ lang = 'ar' }) {
 
   // Local-only M3U / direct stream tab state (never sent to server)
   const [customUrlInput, setCustomUrlInput] = useState('');
+  const [aliasInput, setAliasInput] = useState('');
+  const [savedPlaylists, setSavedPlaylists] = useState(() => loadSavedPlaylists(userId));
   const [localItems, setLocalItems] = useState([]);
   const [selectedLocal, setSelectedLocal] = useState(null);
   const [localLoading, setLocalLoading] = useState(false);
   const [localError, setLocalError] = useState('');
   const [localMuted, setLocalMuted] = useState(false);
   const localVideoRef = useRef(null);
+
+  // Reload saved playlists whenever the signed-in account changes
+  useEffect(() => {
+    setSavedPlaylists(loadSavedPlaylists(userId));
+  }, [userId]);
+
+  const savePlaylistEntry = (entry) => {
+    setSavedPlaylists((prev) => {
+      const deduped = prev.filter((p) => p.alias !== entry.alias && (!entry.url || p.url !== entry.url));
+      const next = [entry, ...deduped].slice(0, 20);
+      persistSavedPlaylists(userId, next);
+      return next;
+    });
+  };
+
+  const removeSavedPlaylist = (id) => {
+    setSavedPlaylists((prev) => {
+      const next = prev.filter((p) => p.id !== id);
+      persistSavedPlaylists(userId, next);
+      return next;
+    });
+  };
 
   // Modern Islamic kids cartoons (YouTube official safe sources)
   const [modernItems, setModernItems] = useState([]);
@@ -498,6 +543,17 @@ export function KidsTvHub({ lang = 'ar' }) {
           );
           return;
         }
+        const alias = aliasInput.trim() || trimmed.split('/').pop()?.replace(/\?.*$/, '') || 'M3U Playlist';
+        savePlaylistEntry({
+          id: `pl_${Date.now()}`,
+          alias,
+          type: 'file',
+          url: trimmed,
+          items: parsed.slice(0, 300),
+          count: parsed.length,
+          savedAt: Date.now(),
+        });
+        setAliasInput('');
         setLocalItems(parsed);
         setSelectedLocal(parsed[0]);
         setSubTab('local');
@@ -513,12 +569,23 @@ export function KidsTvHub({ lang = 'ar' }) {
       return;
     }
 
+    const alias = aliasInput.trim() || trimmed.split('/').pop()?.replace(/\?.*$/, '') || (isAr ? 'رابط مباشر' : 'Direct Stream');
     const item = {
       id: `local_${trimmed.slice(0, 48)}`,
-      title: trimmed.split('/').pop() || (isAr ? 'رابط محلي مباشر' : 'Local Direct Stream'),
+      title: alias,
       directUrl: trimmed,
       platform: 'local',
     };
+    savePlaylistEntry({
+      id: `pl_${Date.now()}`,
+      alias,
+      type: 'url',
+      url: trimmed,
+      items: [item],
+      count: 1,
+      savedAt: Date.now(),
+    });
+    setAliasInput('');
     setLocalItems([item]);
     setSelectedLocal(item);
     setSubTab('local');
@@ -541,6 +608,16 @@ export function KidsTvHub({ lang = 'ar' }) {
         );
         return;
       }
+      const alias = aliasInput.trim() || file.name.replace(/\.(m3u8?|txt)$/i, '');
+      savePlaylistEntry({
+        id: `pl_${Date.now()}`,
+        alias,
+        type: 'file',
+        items: parsed.slice(0, 300),
+        count: parsed.length,
+        savedAt: Date.now(),
+      });
+      setAliasInput('');
       setLocalItems(parsed);
       setSelectedLocal(parsed[0]);
       setSubTab('local');
@@ -548,6 +625,19 @@ export function KidsTvHub({ lang = 'ar' }) {
       setLocalError(isAr ? 'تعذر قراءة الملف من جهازك.' : 'Could not read file from your device.');
     } finally {
       setLocalLoading(false);
+    }
+  };
+
+  const handleLoadSavedPlaylist = (pl) => {
+    setLocalError('');
+    if (Array.isArray(pl.items) && pl.items.length > 0) {
+      setLocalItems(pl.items);
+      setSelectedLocal(pl.items[0]);
+      setSubTab('local');
+      return;
+    }
+    if (pl.url) {
+      setCustomUrlInput(pl.url);
     }
   };
 
@@ -618,6 +708,17 @@ export function KidsTvHub({ lang = 'ar' }) {
           <div className="kids-tv-player-panel">
             <form className="kids-tv-segment-form" onSubmit={handlePlayCustomUrl}>
               <input
+                type="text"
+                placeholder={
+                  isAr
+                    ? 'اسم القائمة (مثلاً: كرتون للبنات)'
+                    : 'Nickname / Alias (e.g. Girls Cartoons)'
+                }
+                value={aliasInput}
+                onChange={(e) => setAliasInput(e.target.value)}
+                style={{ flex: '1 1 170px' }}
+              />
+              <input
                 type="url"
                 placeholder={
                   isAr
@@ -626,12 +727,12 @@ export function KidsTvHub({ lang = 'ar' }) {
                 }
                 value={customUrlInput}
                 onChange={(e) => setCustomUrlInput(e.target.value)}
-                style={{ flex: '1 1 280px' }}
+                style={{ flex: '2 1 240px' }}
                 required
               />
               <button type="submit" className="btn btn-primary" disabled={localLoading}>
                 <Play size={15} />
-                <span>{localLoading ? (isAr ? 'جاري التحميل...' : 'Loading...') : isAr ? 'تحميل وتشغيل' : 'Load & Play'}</span>
+                <span>{localLoading ? (isAr ? 'جاري التحميل...' : 'Loading...') : isAr ? 'تحميل وحفظ' : 'Load & Save'}</span>
               </button>
               <label
                 className="btn btn-secondary"
@@ -647,6 +748,41 @@ export function KidsTvHub({ lang = 'ar' }) {
                 />
               </label>
             </form>
+
+            {savedPlaylists.length > 0 && (
+              <div className="kids-tv-segments-box" style={{ marginBottom: 4 }}>
+                <h3 style={{ marginBottom: 8 }}>
+                  {isAr ? `قوائمي المحفوظة (${savedPlaylists.length})` : `My Saved Playlists (${savedPlaylists.length})`}
+                </h3>
+                <div className="kids-tv-segments-list">
+                  {savedPlaylists.map((pl) => (
+                    <div key={pl.id} className="kids-tv-segment-chip">
+                      <button
+                        type="button"
+                        onClick={() => handleLoadSavedPlaylist(pl)}
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          color: 'inherit',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          padding: 0,
+                        }}
+                      >
+                        {pl.alias} ({pl.count || pl.items?.length || 1})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeSavedPlaylist(pl.id)}
+                        aria-label={isAr ? 'حذف القائمة' : 'Delete playlist'}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {localError && (
               <div className="auth-alert" role="alert" style={{ marginBottom: 4 }}>

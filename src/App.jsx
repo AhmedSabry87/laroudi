@@ -1430,7 +1430,7 @@ export function App() {
         )}
 
         {activeSection === 'kids_tv' ? (
-          <KidsTvHub lang={lang} />
+          <KidsTvHub lang={lang} userId={user?.uid || 'guest'} />
         ) : activeSection === 'audio' ? (
           <AudioQuranTab
             t={t}
