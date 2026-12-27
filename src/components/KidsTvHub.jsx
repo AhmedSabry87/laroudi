@@ -1056,7 +1056,20 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
               )}
             </div>
 
-            <aside className="kids-tv-sidebar">
+            <aside
+              className="kids-tv-sidebar"
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                if (
+                  !ytLoading &&
+                  ytItems.length > 0 &&
+                  ytPage < 10 &&
+                  el.scrollTop + el.clientHeight >= el.scrollHeight - 120
+                ) {
+                  handleYtSearch(ytSearchQuery, ytPage + 1, true);
+                }
+              }}
+            >
               <h2 className="kids-tv-sidebar-title">
                 {isAr ? `يوتيوب الأطفال (${ytItems.length})` : `Kids YouTube (${ytItems.length})`}
               </h2>
