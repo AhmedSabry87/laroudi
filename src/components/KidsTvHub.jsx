@@ -212,6 +212,8 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
   const [localHealthFilter, setLocalHealthFilter] = useState('all'); // 'all' | 'working' | 'broken'
   const [localHealthMap, setLocalHealthMap] = useState({});
   const [checkingHealth, setCheckingHealth] = useState(false);
+  const [healthProgress, setHealthProgress] = useState({ done: 0, total: 0 });
+  const healthAbortRef = useRef(false);
   const [localVisibleCount, setLocalVisibleCount] = useState(80);
 
   const localCategories = useMemo(() => {
@@ -248,18 +250,26 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
     [localItems, localHealthMap]
   );
 
+  const handleStopHealthCheck = () => {
+    healthAbortRef.current = true;
+  };
+
   const handleCheckLocalHealth = async () => {
     if (checkingHealth || filteredLocalItems.length === 0) return;
+    healthAbortRef.current = false;
     setCheckingHealth(true);
-    const batch = filteredLocalItems.slice(0, 30);
+    const batch = filteredLocalItems;
+    setHealthProgress({ done: 0, total: batch.length });
     const nextMap = { ...localHealthMap };
 
-    for (let i = 0; i < batch.length; i += 6) {
-      const chunk = batch.slice(i, i + 6);
+    for (let i = 0; i < batch.length; i += 12) {
+      if (healthAbortRef.current) break;
+      const chunk = batch.slice(i, i + 12);
       await Promise.all(
         chunk.map(async (item) => {
+          if (healthAbortRef.current) return;
           const ctrl = new AbortController();
-          const timer = setTimeout(() => ctrl.abort(), 3500);
+          const timer = setTimeout(() => ctrl.abort(), 3000);
           try {
             const res = await fetch(item.directUrl, { method: 'GET', signal: ctrl.signal });
             nextMap[item.id] = res.ok ? 'working' : 'broken';
@@ -271,6 +281,7 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
         })
       );
       setLocalHealthMap({ ...nextMap });
+      setHealthProgress({ done: Math.min(i + chunk.length, batch.length), total: batch.length });
     }
     setCheckingHealth(false);
   };
@@ -634,9 +645,8 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
         savePlaylistEntry({
           id: `pl_${Date.now()}`,
           alias,
-          type: 'file',
+          type: 'url',
           url: trimmed,
-          items: parsed.slice(0, 300),
           count: parsed.length,
           savedAt: Date.now(),
         });
@@ -715,16 +725,37 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
     }
   };
 
-  const handleLoadSavedPlaylist = (pl) => {
+  const handleLoadSavedPlaylist = async (pl) => {
     setLocalError('');
+    if (pl.url && (pl.type === 'url' || !Array.isArray(pl.items) || pl.items.length === 0)) {
+      setCustomUrlInput(pl.url);
+      setLocalLoading(true);
+      try {
+        const res = await fetch(pl.url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        const parsed = parseClientM3u(text);
+        if (parsed.length > 0) {
+          setLocalItems(parsed);
+          setSelectedLocal(parsed[0]);
+          setSubTab('local');
+          return;
+        }
+      } catch (err) {
+        setLocalError(
+          isAr
+            ? `تعذر إعادة تحميل الرابط (${err?.message || 'CORS'}).`
+            : `Could not reload URL (${err?.message || 'CORS'}).`
+        );
+      } finally {
+        setLocalLoading(false);
+      }
+      return;
+    }
     if (Array.isArray(pl.items) && pl.items.length > 0) {
       setLocalItems(pl.items);
       setSelectedLocal(pl.items[0]);
       setSubTab('local');
-      return;
-    }
-    if (pl.url) {
-      setCustomUrlInput(pl.url);
     }
   };
 
@@ -1020,24 +1051,34 @@ export function KidsTvHub({ lang = 'ar', userId = 'guest' }) {
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  style={{ height: 34, fontSize: '0.8rem' }}
-                  onClick={handleCheckLocalHealth}
-                  disabled={checkingHealth}
-                >
-                  <RefreshCw size={14} />
-                  <span>
-                    {checkingHealth
-                      ? isAr
-                        ? 'جاري فحص القنوات...'
-                        : 'Checking...'
-                      : isAr
-                        ? 'فحص أول 30 قناة ظاهرة'
-                        : 'Check First 30 Channels'}
-                  </span>
-                </button>
+                {checkingHealth ? (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ height: 34, fontSize: '0.8rem', borderColor: '#ef4444', color: '#fca5a5' }}
+                    onClick={handleStopHealthCheck}
+                  >
+                    <span>
+                      {isAr
+                        ? `إيقاف (${healthProgress.done} / ${healthProgress.total})`
+                        : `Stop (${healthProgress.done} / ${healthProgress.total})`}
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ height: 34, fontSize: '0.8rem' }}
+                    onClick={handleCheckLocalHealth}
+                  >
+                    <RefreshCw size={14} />
+                    <span>
+                      {isAr
+                        ? `فحص كل القنوات (${filteredLocalItems.length})`
+                        : `Check All (${filteredLocalItems.length})`}
+                    </span>
+                  </button>
+                )}
               </div>
             )}
 
